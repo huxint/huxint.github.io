@@ -153,4 +153,15 @@ test('生活记录里可以用标签页，预览里不出现标记', async ({ pa
   await expect(preview).toContainText('Morning panel.');
   await expect(preview).not.toContainText('[!TAB]');
   await expect(preview).not.toContainText('Morning Morning');
+  await expect(preview.locator('.moment-preview-excerpt .katex')).toHaveCount(
+    1,
+  );
+  await expect(preview).not.toContainText('$100');
+
+  await page.goto('/life/note/');
+  await expect(page.locator('.moment-text .katex')).toHaveCount(1);
+  await expect(page.locator('meta[name="description"]')).toHaveAttribute(
+    'content',
+    /100% math/,
+  );
 });

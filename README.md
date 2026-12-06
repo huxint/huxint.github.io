@@ -64,7 +64,7 @@ ffmpeg -i IMG_0001.MOV -c:v libx264 -crf 23 -pix_fmt yuv420p -movflags +faststar
 
 正文、标题、摘要和生活记录里写 `:名字:` 就是一张贴纸，全部写法在 `/stickers/`，可以按名字、文案或写法筛选，点一下复制。
 
-贴纸在构建时由 `src/lib/stickers/` 里的部件画成 SVG：`catalog.mjs` 列出每张贴纸用哪些部件，`draw.mjs` 是整套共用的色板、线宽和光照。新增贴纸只需在 `catalog.mjs` 加一项。梗图的文案用字形轮廓画出，不依赖读者系统的字体；新增或修改文案后运行一次：
+贴纸在构建时由 `src/lib/stickers/` 里的部件画成纸墨简笔 SVG：`catalog.mjs` 列出每张贴纸用哪些部件，`draw.mjs` 是整套共用的色板和笔触。新增贴纸只需在 `catalog.mjs` 加一项。梗图的文案用字形轮廓画出，不依赖读者系统的字体；新增或修改文案后运行一次：
 
 ```bash
 node scripts/sticker-glyphs.mjs [NotoSansCJK-Black.ttc 的路径]

@@ -1,0 +1,281 @@
+---
+import Icon from './Icon.astro';
+
+export interface TocHeading {
+  depth: number;
+  slug: string;
+  text: string;
+}
+
+interface Props {
+  headings: TocHeading[];
+}
+
+interface TocSection {
+  id: string;
+  text: string;
+  num: string;
+  children: { id: string; text: string }[];
+}
+
+const { headings } = Astro.props;
+
+const sections: TocSection[] = [];
+for (const heading of headings) {
+  if (heading.depth === 2 || sections.length === 0) {
+    sections.push({
+      id: heading.slug,
+      text: heading.text,
+      num: String(sections.length + 1).padStart(2, '0'),
+      children: [],
+    });
+  } else {
+    sections.at(-1)!.children.push({ id: heading.slug, text: heading.text });
+  }
+}
+
+const totalCount = headings.length;
+const sectionCount = sections.length;
+const hasNested = sections.some((section) => section.children.length > 0);
+const autoFold = totalCount > 12 && hasNested;
+const firstSection = sections[0];
+---
+
+<aside class="toc-sidebar" data-pagefind-ignore>
+  <nav
+    class:list={['toc', { 'is-autofold': autoFold }]}
+    aria-label="文章目录"
+    data-toc
+    data-toc-autofold={autoFold ? 'true' : undefined}
+  >
+    <div class="toc-head">
+      <p class="toc-title">目录</p>
+      <p class="toc-telemetry" data-toc-telemetry aria-hidden="true">
+        01/{String(sectionCount).padStart(2, '0')} · 0%
+      </p>
+    </div>
+
+    <div class="toc-map" role="group" aria-label="章节进度条" data-toc-map>
+      {
+        sections.map((section) => (
+          <button
+            type="button"
+            class="toc-seg"
+            data-toc-seg={section.id}
+            title={`${section.num} · ${section.text}`}
+            aria-label={`跳到第 ${section.num} 节：${section.text}`}
+          >
+            <span class="toc-seg-fill" aria-hidden="true" />
+          </button>
+        ))
+      }
+    </div>
+
+    <div class="toc-scroll" data-toc-scroll>
+      <div class="toc-stage" data-toc-list>
+        <span class="toc-track" data-toc-track aria-hidden="true"></span>
+        <span class="toc-indicator" data-toc-indicator aria-hidden="true"
+        ></span>
+        <ol class="toc-list">
+          {
+            sections.map((section) => (
+              <li class="toc-group" data-toc-group={section.id}>
+                <div class="toc-row">
+                  <span class="toc-num" aria-hidden="true">
+                    {section.num}
+                  </span>
+                  <a
+                    href={`#${section.id}`}
+                    data-toc-link
+                    data-toc-section={section.id}
+                  >
+                    {section.text}
+                  </a>
+                  {autoFold && section.children.length > 0 && (
+                    <span class="toc-subcount" aria-hidden="true">
+                      {section.children.length}
+                    </span>
+                  )}
+                </div>
+                {section.children.length > 0 && (
+                  <div class="toc-branch">
+                    <ol class="toc-sublist">
+                      {section.children.map((child) => (
+                        <li class="toc-nested">
+                          <a
+                            href={`#${child.id}`}
+                            data-toc-link
+                            data-toc-section={section.id}
+                          >
+                            {child.text}
+                          </a>
+                        </li>
+                      ))}
+                    </ol>
+                  </div>
+                )}
+              </li>
+            ))
+          }
+        </ol>
+      </div>
+    </div>
+
+    <div class="toc-foot">
+      {
+        autoFold ? (
+          <button
+            type="button"
+            class="toc-action"
+            data-toc-toggle-all
+            aria-pressed="false"
+          >
+            展开全部
+          </button>
+        ) : (
+          <span />
+        )
+      }
+      <a class="toc-action toc-top" href="#top" data-toc-top> 回到顶部 ↑ </a>
+    </div>
+  </nav>
+</aside>
+
+<details class="mobile-toc" data-pagefind-ignore data-mobile-toc>
+  <summary>
+    <span class="mobile-toc-label">目录</span>
+    <span class="mobile-toc-count">{sectionCount} 节</span>
+  </summary>
+  <ol class="mobile-toc-list">
+    {
+      sections.map((section) => (
+        <li class="mobile-toc-group" data-toc-group={section.id}>
+          <div class="mobile-toc-row">
+            <span class="toc-num" aria-hidden="true">
+              {section.num}
+            </span>
+            <a
+              href={`#${section.id}`}
+              data-toc-link
+              data-toc-section={section.id}
+            >
+              {section.text}
+            </a>
+          </div>
+          {section.children.length > 0 && (
+            <ol class="mobile-toc-sublist">
+              {section.children.map((child) => (
+                <li class="toc-nested">
+                  <a
+                    href={`#${child.id}`}
+                    data-toc-link
+                    data-toc-section={section.id}
+                  >
+                    {child.text}
+                  </a>
+                </li>
+              ))}
+            </ol>
+          )}
+        </li>
+      ))
+    }
+  </ol>
+</details>
+
+<button
+  type="button"
+  class="toc-fab"
+  data-toc-fab
+  data-pagefind-ignore
+  aria-label="打开文章目录"
+  aria-haspopup="dialog"
+  aria-controls="toc-sheet"
+  aria-hidden="true"
+  tabindex="-1"
+>
+  <svg
+    class="toc-fab-ring"
+    width="20"
+    height="20"
+    viewBox="0 0 20 20"
+    aria-hidden="true"
+  >
+    <circle class="toc-fab-track" cx="10" cy="10" r="7.5"></circle>
+    <circle class="toc-fab-fill" cx="10" cy="10" r="7.5" data-toc-fab-ring
+    ></circle>
+  </svg>
+  <span class="toc-fab-num" data-toc-fab-num aria-hidden="true">
+    {firstSection.num}
+  </span>
+  <span class="toc-fab-title" data-toc-fab-title>{firstSection.text}</span>
+  <span class="toc-fab-pct" data-toc-fab-pct aria-hidden="true">0%</span>
+</button>
+
+<dialog
+  class="toc-sheet"
+  id="toc-sheet"
+  aria-label="文章目录"
+  data-toc-sheet
+  data-pagefind-ignore
+>
+  <div class="toc-sheet-panel">
+    <div class="toc-sheet-handle" aria-hidden="true"></div>
+    <header class="toc-sheet-head">
+      <div class="toc-sheet-meta">
+        <span class="toc-sheet-title">目录</span>
+        <span class="toc-telemetry" data-toc-sheet-telemetry>
+          01/{String(sectionCount).padStart(2, '0')} · 0%
+        </span>
+      </div>
+      <div class="toc-sheet-tools">
+        <a class="toc-sheet-top" href="#top" data-toc-sheet-top>顶部 ↑</a>
+        <button
+          type="button"
+          class="icon-button toc-sheet-close"
+          data-toc-sheet-close
+          aria-label="关闭目录"
+        >
+          <Icon name="close" size={18} />
+        </button>
+      </div>
+    </header>
+    <nav class="toc-sheet-body" aria-label="移动端文章目录" data-toc-sheet-body>
+      <ol class="mobile-toc-list">
+        {
+          sections.map((section) => (
+            <li class="mobile-toc-group" data-toc-group={section.id}>
+              <div class="mobile-toc-row">
+                <span class="toc-num" aria-hidden="true">
+                  {section.num}
+                </span>
+                <a
+                  href={`#${section.id}`}
+                  data-toc-link
+                  data-toc-section={section.id}
+                >
+                  {section.text}
+                </a>
+              </div>
+              {section.children.length > 0 && (
+                <ol class="mobile-toc-sublist">
+                  {section.children.map((child) => (
+                    <li class="toc-nested">
+                      <a
+                        href={`#${child.id}`}
+                        data-toc-link
+                        data-toc-section={section.id}
+                      >
+                        {child.text}
+                      </a>
+                    </li>
+                  ))}
+                </ol>
+              )}
+            </li>
+          ))
+        }
+      </ol>
+    </nav>
+  </div>
+</dialog>

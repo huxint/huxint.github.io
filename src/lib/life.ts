@@ -1,9 +1,9 @@
 import { getCollection, type CollectionEntry } from 'astro:content';
 import type { ImageMetadata } from 'astro';
 import { posix } from 'node:path';
+import { inlineExcerptHtml, inlineText } from './inline-markdown';
 import { formatDate } from './posts';
 import { joinLines } from './text';
-import { stickerText } from './stickers/catalog.mjs';
 
 export type Moment = CollectionEntry<'life'>;
 
@@ -62,15 +62,32 @@ export function momentCover(moment: Moment): ImageMetadata | undefined {
   return momentMedia(moment).images[0];
 }
 
-export function momentExcerpt(moment: Moment, limit = 60): string {
-  const text = joinLines(
-    stickerText(moment.body ?? '')
+function momentExcerptSource(moment: Moment): string {
+  return joinLines(
+    (moment.body ?? '')
+      .replace(/^```[^\n]*\n[\s\S]*?^```[ \t]*$/gm, '')
       // A callout or tab marker names a box; it is not part of the text.
       .replace(/^\s*>\s*\[![A-Za-z]+\][-+]?.*$/gm, '')
+      .replace(/^\[\^[^\]]+\]:.*$/gm, '')
+      .replace(/\[\^[^\]]+\]/g, '')
       .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
       .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
-      .replace(/[#>*_`~]/g, ''),
+      .replace(/^\s*(?:>+|#{1,6}|[-*+]|\d+\.)\s+/gm, ''),
   );
+}
+
+export function momentExcerpt(moment: Moment, limit = 60): string {
+  const source = momentExcerptSource(moment);
+  const text = source ? inlineText(source) : '';
   if (!text) return `${formatDate(moment.data.date)} 的记录`;
   return text.length > limit ? `${text.slice(0, limit)}…` : text;
+}
+
+export function momentExcerptHtml(moment: Moment, limit = 140): string {
+  const source = momentExcerptSource(moment);
+  if (!source) return `${formatDate(moment.data.date)} 的记录`;
+  return (
+    inlineExcerptHtml(source, limit, { stickers: 'text' }) ||
+    `${formatDate(moment.data.date)} 的记录`
+  );
 }

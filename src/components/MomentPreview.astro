@@ -1,9 +1,10 @@
 ---
+import 'katex/dist/katex.min.css';
 import { Image } from 'astro:assets';
 import Icon from './Icon.astro';
 import { formatDate, shortDate } from '../lib/posts';
 import {
-  momentExcerpt,
+  momentExcerptHtml,
   momentMedia,
   momentWeekday,
   type Moment,
@@ -49,7 +50,10 @@ const media = [photos && `${photos} 张照片`, videos && `${videos} 段视频`]
         </div>
       )
     }
-    <p class="moment-preview-excerpt">{momentExcerpt(moment, 140)}</p>
+    <p
+      class="moment-preview-excerpt inline-markdown"
+      set:html={momentExcerptHtml(moment, 140)}
+    />
     <p class="moment-preview-footer">
       {media && <span>{media}</span>}
       <span class="moment-preview-read action-link is-primary">

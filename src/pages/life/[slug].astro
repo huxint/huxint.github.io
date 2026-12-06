@@ -12,6 +12,7 @@ import { formatDate } from '../../lib/posts';
 import {
   getMoments,
   momentExcerpt,
+  momentExcerptHtml,
   momentCover,
   type Moment as MomentEntry,
 } from '../../lib/life';
@@ -78,7 +79,10 @@ const neighbours = [
                   <small>
                     {label} · {formatDate(neighbour.data.date)}
                   </small>
-                  {momentExcerpt(neighbour, 28)}
+                  <span
+                    class="inline-markdown"
+                    set:html={momentExcerptHtml(neighbour, 28)}
+                  />
                 </span>
               </a>
             );

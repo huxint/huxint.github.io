@@ -4,7 +4,9 @@ test.beforeEach(async ({ page }) => {
   await page.goto('/posts/reader/');
 });
 
-test('目录点击后定位并高亮目标', async ({ page }) => {
+test('目录点击、章节进度条与移动端浮标抽屉均能定位并高亮目标', async ({
+  page,
+}) => {
   await page.evaluate(() => document.fonts.ready);
   const toc = page.locator('.toc-sidebar');
   await toc.getByRole('link', { name: 'Target section', exact: true }).click();
@@ -20,6 +22,29 @@ test('目录点击后定位并高亮目标', async ({ page }) => {
       }),
     )
     .toBe(true);
+
+  // Clicking a proportional chapter minimap segment jumps to that section.
+  await toc.locator('[data-toc-seg="footnotes"]').click();
+  await expect(toc.locator('[aria-current="location"]')).toHaveText(
+    'Footnotes',
+  );
+  await expect(toc.locator('[data-toc-telemetry]')).toContainText('/');
+
+  // On mobile, scrolling past the inline index reveals the bookmark pill and sheet.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.evaluate(() => window.scrollTo(0, 700));
+  const fab = page.locator('[data-toc-fab]');
+  await expect(fab).toBeVisible();
+  await fab.click();
+  const sheet = page.locator('[data-toc-sheet]');
+  await expect(sheet).toBeVisible();
+  await sheet
+    .getByRole('link', { name: 'Target section', exact: true })
+    .click();
+  await expect(sheet).toBeHidden();
+  await expect(sheet.locator('[aria-current="location"]')).toHaveText(
+    'Target section',
+  );
 });
 
 test('公式自适应桌面和窄屏，编号与正文保持间距', async ({ page }) => {

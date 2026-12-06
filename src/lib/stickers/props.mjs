@@ -1,438 +1,433 @@
-// What goes around the face: clothes, headgear, hands, props and effects.
-//
-// Two kinds of thing are drawn here, and each kind is drawn one way. Objects,
-// which the gorilla wears or holds, are lit from the upper left like the head
-// and outlined in the line colour. Signs, which only say something (hearts,
-// sparkles, badges, tears, puffs of steam), are flat, and the ones that float
-// over the head carry a white keyline instead.
+// Editorial ink-doodle accessories, effortless 2-3 stroke mitten gestures
+// (zero uncanny 5-finger hands!), props, vermilion accents, and motion.
 
 import {
   C,
   GLYPHS,
-  LIGHT_SMALL,
   LINE,
   at,
+  circle,
+  dot,
+  ellipse,
   heart,
-  light,
-  lightOnSmall,
-  litCircle,
-  litEllipse,
-  litPath,
-  litRect,
   outline,
   pinned,
-  shade,
+  rect,
   shape,
   sparkle,
   stroke,
   teardrop,
-  tone,
 } from './draw.mjs';
-import { EYE_X, EYE_Y, MASK } from './face.mjs';
+import { EYE_X, EYE_Y, HEAD } from './face.mjs';
 
-const rect = (x, y, width, height, radius, fill = C.skin, line = LINE.form) =>
-  `<rect x="${x}" y="${y}" width="${width}" height="${height}" rx="${radius}" fill="${fill}" ${outline(line)}/>`;
-const circle = (x, y, r, fill, line = LINE.form) =>
-  `<circle cx="${x}" cy="${y}" r="${r}" fill="${fill}" ${outline(line)}/>`;
-const dot = (x, y, r, fill = C.line) =>
-  `<circle cx="${x}" cy="${y}" r="${r}" fill="${fill}"/>`;
 const delayed = (cls, delay, content) =>
   `<g class="${cls}" style="animation-delay:${delay}s">${content}</g>`;
 
-// ── Clothes ─────────────────────────────────────────────────────────────
+// ── Minimalist Doodle Bodies (lightweight, airy — never a heavy bust) ───
 
-const SHOULDERS = 'M10 122C10 108 28 101 50 100H78C100 101 118 108 118 122Z';
-
-// Clothes are lit like the head: a shaded base, a lit copy up and to the
-// left, and a line of light along the near shoulder.
-const garment = (fill, dark = shade(fill), bright = light(fill)) =>
-  `<clipPath id="body"><path d="${SHOULDERS}"/></clipPath>` +
-  `<g clip-path="url(#body)"><path d="${SHOULDERS}" fill="${dark}"/>` +
-  `<path d="${SHOULDERS}" fill="${fill}" transform="translate(-4 -3)"/>` +
-  stroke('M17 114Q22 107 38 104.5', 3, bright) +
-  `</g>` +
-  `<path d="${SHOULDERS}" fill="none" ${outline(LINE.form)}/>`;
+const COLLAR = 'M27 117C29 107 44 103 64 103C84 103 99 107 101 117';
 
 export const BODIES = {
+  // Default: breezy minimal 2-stroke shoulder suggestion tucked cleanly behind the head rim.
   none: '',
-  hoodie:
-    garment(C.slate, C.slateDark, C.slateLight) +
-    // The hood gathers in a fold behind the neck.
-    stroke('M40 103.5Q64 112 88 103.5', 3.4, C.slateDark) +
-    stroke('M44 108V119M84 108V119', 2.6, C.string) +
-    dot(44, 120.5, 1.8, C.orange) +
-    dot(84, 120.5, 1.8, C.orange) +
-    stroke(
-      'M58 112L53 116L58 120M70 112L75 116L70 120M66 111L62 121',
-      2.8,
-      C.orange,
-    ),
+  doodle:
+    stroke('M42 98Q30 105 28 115', 3.1) + stroke('M86 98Q98 105 100 115', 3.1),
   tee:
-    garment(C.orange, C.orangeDark) +
-    stroke('M49 100Q64 112 79 100', 3) +
-    circle(64, 116, 5, C.paper, LINE.small),
+    shape(`${COLLAR}Z`, C.sealSoft, LINE.form) +
+    stroke('M50 103Q64 111.5 78 103', 2.6),
   suit:
-    garment(C.night) +
-    shape('M50 100L64 122L78 100Z', C.paper, LINE.part) +
-    shape('M64 104L60 110L64 122L68 110Z', C.heart, LINE.small) +
-    stroke('M50 100L58 118M78 100L70 118', 2.4),
+    shape(`${COLLAR}Z`, C.slate, LINE.form) +
+    shape('M52 103L64 117L76 103Z', C.paper, LINE.detail) +
+    shape('M64 105L61 109.5L64 117L67 109.5Z', C.seal, LINE.fine),
   pajama:
-    garment(C.sky) +
-    dot(32, 112, 2.2, C.white) +
-    dot(96, 112, 2.2, C.white) +
-    dot(48, 118, 2.2, C.white) +
-    dot(80, 118, 2.2, C.white) +
-    stroke('M50 101Q64 110 78 101', 3),
-};
-
-// The colour of an arm: the sleeve, or bare fur under a tee.
-export const SLEEVES = {
-  none: C.fur,
-  hoodie: C.slate,
-  tee: C.fur,
-  suit: C.night,
-  pajama: C.sky,
+    shape(`${COLLAR}Z`, C.indigoSoft, LINE.form) +
+    stroke(
+      'M44 105V116M56 104V116M72 104V116M84 105V116',
+      1.8,
+      C.indigo,
+      0.55,
+    ) +
+    stroke('M50 103.5Q64 110 78 103.5', 2.5),
 };
 
 // ── Headgear ────────────────────────────────────────────────────────────
-// Each is drawn in front of the head; clown wigs also have a back part.
 
 export const GEAR = {
   headphones: {
     front:
-      `<path d="M21 58C16 26 38 8 64 8C90 8 112 26 107 58" fill="none" stroke="${C.line}" stroke-width="10" stroke-linecap="round"/>` +
-      `<path d="M21 58C16 26 38 8 64 8C90 8 112 26 107 58" fill="none" stroke="${C.orange}" stroke-width="5" stroke-linecap="round"/>` +
-      [8, 103]
-        .map(
-          (x) =>
-            litRect(x, 47, 17, 28, 8, C.orange, LINE.form, LIGHT_SMALL) +
-            `<rect x="${x + 4}" y="52" width="9" height="18" rx="4.5" fill="${C.orangeDark}"/>`,
-        )
-        .join(''),
+      stroke('M21 62C17 29 38 11 64 11C90 11 111 29 107 62', 6.4, C.ink) +
+      stroke('M21 62C17 29 38 11 64 11C90 11 111 29 107 62', 3.4, C.seal) +
+      rect(11.5, 49, 13.5, 24, 6.5, C.seal, LINE.part) +
+      rect(103, 49, 13.5, 24, 6.5, C.seal, LINE.part) +
+      stroke('M16 54V66M112 54V66', 1.8, C.white, 0.65),
   },
   cap: {
     front:
-      litPath('M25 31C23 14 42 6 64 6C86 6 105 14 103 31Z', C.blue) +
-      litPath(
-        'M22 32Q64 22 106 32Q98 41 64 41Q30 41 22 32Z',
-        C.navy,
+      shape(
+        'M26 36C25 18 42 11 64 11C86 11 103 18 102 36Z',
+        C.indigoSoft,
         LINE.form,
-        LIGHT_SMALL,
       ) +
-      circle(64, 6.5, 3, C.navy, LINE.small),
+      shape(
+        'M21 37Q64 28 107 37Q98 44.5 64 44.5Q30 44.5 21 37Z',
+        C.indigo,
+        LINE.form,
+      ) +
+      circle(64, 11.5, 3, C.indigo, LINE.detail),
   },
   nightcap: {
     front:
-      litPath('M25 33C23 14 42 6 64 6C86 6 104 14 103 33Z', C.navy) +
-      litPath(
-        'M84 8C102 4 116 22 113 46L102 43C104 30 97 20 84 22Z',
-        C.navy,
+      shape(
+        'M83 14C100 10 114 26 112 48L101 45C103 33 96 24 83 26Z',
+        C.indigo,
         LINE.form,
-        LIGHT_SMALL,
       ) +
-      litCircle(111, 48, 7, C.paper, LINE.part, LIGHT_SMALL) +
-      shape('M23 29Q64 20 105 29V38Q64 29 23 38Z', C.paper, LINE.part) +
-      at(60, 15, sparkle(4, C.yellow)),
+      shape(
+        'M26 37C25 19 42 11 64 11C86 11 103 19 102 37Z',
+        C.indigo,
+        LINE.form,
+      ) +
+      circle(110, 50, 6.5, C.paper, LINE.part) +
+      shape('M24 33Q64 25 104 33V41Q64 33 24 41Z', C.paper, LINE.part) +
+      at(60, 21, sparkle(4.2, C.ochreBright)),
   },
   hardhat: {
     front:
-      litPath('M25 31C25 12 42 4 64 4C86 4 103 12 103 31Z', C.yellow) +
-      `<rect x="56" y="4" width="16" height="27" fill="${C.gold}"/>` +
-      stroke('M56 4V31M72 4V31', LINE.part) +
       shape(
-        'M17 31H111Q114 31 114 35Q114 39 111 39H17Q14 39 14 35Q14 31 17 31Z',
-        C.gold,
+        'M26 36C26 17 42 10 64 10C86 10 102 17 102 36Z',
+        C.ochreBright,
+        LINE.form,
+      ) +
+      rect(57, 10, 14, 26, 2, C.ochre, LINE.detail) +
+      shape(
+        'M18 35.5H110Q113 35.5 113 39Q113 42.5 110 42.5H18Q15 42.5 15 39Q15 35.5 18 35.5Z',
+        C.ochre,
+        LINE.form,
       ),
   },
-  // A sweatband: snug and striped, with no knot to trail behind.
   headband: {
     front:
-      litPath(
-        'M25 32Q64 21 103 32L105 45Q64 34 23 45Z',
-        C.orange,
-        LINE.form,
-        LIGHT_SMALL,
-      ) +
-      stroke('M26 37Q64 26 102 37', 2.4, C.paper) +
-      stroke('M25 41Q64 30 103 41', 2.4, C.paper),
+      shape('M26 35Q64 26 102 35L103.5 46Q64 37 24.5 46Z', C.seal, LINE.part) +
+      stroke('M26 40.5Q64 31.5 102 40.5', 2.4, C.paper),
   },
   tophat: {
     front:
-      litPath('M42 30L44 3H84L86 30Z', C.night) +
-      `<rect x="43.5" y="20" width="41" height="8" fill="${C.gold}"/>` +
-      litEllipse(64, 31, 38, 7, C.night, LINE.form, LIGHT_SMALL),
+      shape('M43 34L45 7H83L85 34Z', C.ink, LINE.form) +
+      `<rect x="44.5" y="24.5" width="39" height="6.8" fill="${C.ochreBright}"/>` +
+      ellipse(64, 34.5, 36, 6.2, C.ink, LINE.form),
   },
   clown_wig: {
-    back: litCircle(24, 46, 13, C.orange) + litCircle(104, 46, 13, C.orange),
+    back:
+      circle(22, 50, 12.5, C.seal, LINE.form) +
+      circle(106, 50, 12.5, C.seal, LINE.form),
     front:
-      litCircle(64, 11, 8, C.orange, LINE.form, LIGHT_SMALL) +
-      litCircle(42, 16, 7.5, C.orange, LINE.form, LIGHT_SMALL) +
-      litCircle(86, 16, 7.5, C.orange, LINE.form, LIGHT_SMALL),
+      circle(43, 21, 7.2, C.seal, LINE.part) +
+      circle(85, 21, 7.2, C.seal, LINE.part) +
+      circle(64, 16, 7.8, C.seal, LINE.part),
   },
   halo: {
     front:
-      `<ellipse cx="64" cy="3" rx="20" ry="5.5" fill="none" stroke="${C.line}" stroke-width="8"/>` +
-      `<ellipse cx="64" cy="3" rx="20" ry="5.5" fill="none" stroke="${C.gold}" stroke-width="4"/>`,
+      `<ellipse cx="64" cy="9" rx="19" ry="5" fill="none" stroke="${C.ink}" stroke-width="6.5"/>` +
+      `<ellipse cx="64" cy="9" rx="19" ry="5" fill="none" stroke="${C.ochreBright}" stroke-width="3.2"/>`,
   },
 };
 
-// ── Hands ───────────────────────────────────────────────────────────────
-// A hand is drawn with its wrist at the origin and the fingers pointing up, so
-// a pose only says where the wrist is and how far the hand turns. The arm is a
-// sleeve that ends at the wrist: in back it rises past the body and head, in
-// front it lies across them. Sleeves use currentColor, which art.mjs sets to
-// the clothes.
+// ── Effortless Doodle Mitten Gestures (ZERO awkward 5-finger limbs!) ────
 
-const pill = (x, y, width, height) =>
-  rect(x, y, width, height, Math.min(width, height) / 2, C.skin, LINE.part);
-// Hands are small, and they are turned and mirrored into their poses, so
-// they stay flat: a shade that had to follow the light would be a hairline.
-const palm = (x, y, width, height, radius) =>
-  rect(x, y, width, height, radius, C.skin, LINE.part);
-const crease = (d) => stroke(d, 2, C.skinShade);
-const arm = (d) => stroke(d, 13, C.line) + stroke(d, 7.6, 'currentColor');
-
-// Seen from the side: the thumb up, the other fingers curled in a stack.
-const thumbsUp = () =>
-  pill(-12.5, -27, 12.5, 25) +
-  crease('M-9.5 -21.5Q-6 -23.5 -3 -21.5') +
-  palm(-6, -10, 20, 28, 8) +
-  [-9, -2, 5, 12].map((y) => pill(-16, y, 19, 8)).join('');
-
-// The palm with three fingers curled into it, the index finger left free.
-const curled = () =>
-  palm(-13, -7, 29, 26, 9) +
-  [-3.5, 3, 9.5].map((x) => pill(x, -10.5, 6.5, 15)).join('');
-
-// The index finger up, the thumb folded over the others. Turned on its
-// side, it points.
-const pointer = (length = 34) =>
-  pill(-12.5, -length, 9, length) + curled() + pill(-11, 3, 21, 8);
-
-// The same with the thumb out, an L to rest the chin on.
-const chinRest = (length = 30) =>
-  pill(-12.5, -length, 9, length) +
-  at(-9, 9, pill(-17, -4.5, 19, 9), ' rotate(-14)') +
-  curled();
-
-// From the front: four knuckles and the thumb across them.
-const fist = () =>
-  palm(-14, -7, 29, 25, 9) +
-  [-14, -6.7, 0.6, 7.9].map((x) => pill(x, -11, 7.3, 15)).join('') +
-  pill(-15, 2, 22, 8.5);
-
-// The index finger and thumb close a ring; three fingers stand up.
-const okHand = () =>
-  [
-    [-1, -6, 22],
-    [6, 3, 21],
-    [12.5, 12, 17],
-  ]
-    .map(([x, rotation, length]) =>
-      at(x, -2, pill(-3.6, -length, 7.2, length + 4), ` rotate(${rotation})`),
-    )
-    .join('') +
-  palm(-11, -6, 26, 25, 9.5) +
-  `<path fill-rule="evenodd" d="M-19 -1a8.5 8.5 0 1 0 17 0a8.5 8.5 0 1 0 -17 0ZM-14.2 -1.5a3.6 3.6 0 1 1 7.2 0a3.6 3.6 0 1 1 -7.2 0Z" fill="${C.skin}" ${outline(LINE.part)}/>`;
-
-// The palm, fingers spread and the thumb out to the left.
-const openHand = (spread = 8) =>
-  [
-    [-9.5, -spread, 14],
-    [-3.2, -spread / 3, 17],
-    [3.2, spread / 3, 16],
-    [9.5, spread, 13],
-  ]
-    .map(([x, rotation, length]) =>
-      at(x, -9, pill(-4, -length, 8, length + 6), ` rotate(${rotation})`),
-    )
-    .join('') +
-  at(-13, 5, pill(-4.5, -12, 9, 14), ' rotate(-52)') +
-  palm(-14, -9, 28, 26, 10);
-
-// The fingers held together, the thumb to the left.
-const flatHand = () =>
-  `<path d="M-8 16V-14Q-8 -22 0 -22Q8 -22 8 -14V16Z" fill="${C.skin}" ${outline(LINE.part)}/>` +
-  crease('M-2.7 -19V-4M2.7 -19V-4') +
-  at(-8, 6, pill(-3.5, -12, 7, 15), ' rotate(-20)');
-
-// Palms pressed together, thumbs side by side, sleeves parting below.
-const prayHands = () =>
-  arm('M-5 12L-18 17') +
-  arm('M5 12L18 17') +
-  `<path d="M0 -19C-1 -24 -9 -24 -10 -15L-11 4Q-10.5 15 0 15Q10.5 15 11 4L10 -15C9 -24 1 -24 0 -19Z" fill="${C.skin}" ${outline(LINE.part)}/>` +
-  crease('M0 -18V13') +
-  pill(-6.5, -3, 6, 16) +
-  pill(0.5, -3, 6, 16);
-
-// Two hands curled into a heart around a red one.
-const heartHands = () => {
-  const half = 'M0 -6C-4 -16 -20 -18 -21 -5C-22 6 -8 13 0 20';
-  const pair = (width, color) =>
-    stroke(half, width, color) +
-    `<g transform="scale(-1 1)">${stroke(half, width, color)}</g>`;
-  return (
-    pair(13, C.line) +
-    pair(8, C.skin) +
-    `<path d="M0 -3C-3 -11 -15 -12 -15.5 -4C-16 4 -6 10 0 15C6 10 16 4 15.5 -4C15 -12 3 -11 0 -3Z" fill="${C.heart}"/>` +
-    crease(
-      'M-12 -14.5L-10 -10M-17 -12L-14 -8.5M12 -14.5L10 -10M17 -12L14 -8.5M0 15V19',
-    )
-  );
-};
-
-// Something held in a fist at the bottom right.
-export const hold = (x = 96, y = 108, rotation = 0) =>
-  at(x, y, fist(), ` rotate(${rotation})`);
-
-const wrist = (x, y, shape) => at(-x, -y, shape);
-
-const HAND = {
-  thumb: wrist(4, 18, thumbsUp()),
-  fist: wrist(0.5, 18, fist()),
-  ok: wrist(2, 19, okHand()),
-  flat: wrist(0, 16, flatHand()),
-  open: (spread) => wrist(0, 17, openHand(spread)),
-  point: (length) => wrist(1.5, 19, pointer(length)),
-  chin: (length) => wrist(1.5, 19, chinRest(length)),
-};
-
-// A pose drawn on the right, repeated on the left.
 const mirror = (content) =>
   `<g transform="translate(128 0) scale(-1 1)">${content}</g>`;
 const both = (content) => content + mirror(content);
-
-// Content that turns about a joint: the group sits on the pivot, so its
-// motion needs no transform origin.
 const swing = (name, [x, y], content, delay = 0) =>
   at(x, y, delayed(name, delay, at(-x, -y, content)));
 
+// Chunky breezy 3-stroke doodle mitten-thumb.
+const doodleThumb =
+  shape(
+    'M-10 8C-9 -1 -3 -5 -2 -17C-1.5 -25 6 -25 7 -17C7.5 -12 7 -8 11 -7C17 -5 16 9 10 14C4 18 -6 16 -10 11Z',
+    C.paper,
+    LINE.form,
+  ) + stroke('M7 -2H13M7 4H13', 2.2);
+
+// Soft rounded doodle mitten paw (used for holding props, waving, cheering).
+const mitten = (r = 8.5) => circle(0, 0, r, C.paper, LINE.form);
+
+export const hold = (x = 96, y = 104) => at(x, y, mitten(8));
+
 export const HANDS = {
-  thumb: { front: at(99, 118, delayed('pop', 0, HAND.thumb), ' rotate(6)') },
-  // The same hand turned over, hanging from its wrist.
-  thumb_down: { front: at(109, 72, HAND.thumb, ' scale(1 -1) rotate(8)') },
-  // The forearm swings from the elbow.
+  thumb: {
+    front:
+      at(100, 82, delayed('pop', 0, doodleThumb)) +
+      stroke('M106 34L110 42M116 38L109 44M100 42L107 46', 2.5, C.seal),
+  },
+  thumb_down: {
+    front: at(101, 78, doodleThumb, ' scale(1 -1)'),
+  },
   wave: {
-    back:
-      arm('M104 114Q112 108 109 92') +
-      swing('wave', [109, 92], arm('M109 92Q108 78 102 66')),
     front: swing(
       'wave',
-      [109, 92],
-      at(102, 66, HAND.open(9), ' rotate(8) scale(.92)'),
+      [102, 88],
+      stroke('M98 92Q110 78 106 60', 3.4) +
+        shape(
+          'M97 56C95 45 103 40 109 45C114 49 116 58 109 64C103 68 98 63 97 56Z',
+          C.paper,
+          LINE.form,
+        ) +
+        stroke('M114 41Q119 46 117 52M119 45Q122 50 120 55', 2.2, C.seal),
     ),
   },
   hands_up: {
-    back: both(swing('quiver', [104, 112], arm('M104 112Q116 92 115 60'))),
     front: both(
-      swing('quiver', [104, 112], at(111, 61, HAND.open(9), ' rotate(10)')),
+      swing(
+        'quiver',
+        [100, 92],
+        stroke('M98 94Q114 78 110 52', 3.4) +
+          shape(
+            'M103 48C103 39 114 39 116 48C117 55 113 61 107 60C102 59 102 53 103 48Z',
+            C.paper,
+            LINE.form,
+          ),
+      ),
     ),
   },
   cheer: {
-    back: both(delayed('hop', 0, arm('M104 112Q122 84 111 42'))),
-    front: both(delayed('hop', 0, at(102, 52, HAND.open(9), ' rotate(16)'))),
+    front: both(
+      delayed(
+        'hop',
+        0,
+        stroke('M96 90Q115 72 110 42', 3.4) +
+          circle(109, 41, 8.5, C.paper, LINE.form),
+      ),
+    ),
   },
   taunt: {
-    back: both(arm('M104 112Q118 96 116 70')),
     front:
-      at(107, 73, delayed('wiggle', 0, HAND.open(12)), ' rotate(20)') +
+      at(
+        108,
+        66,
+        delayed(
+          'wiggle',
+          0,
+          shape(
+            'M-7 6C-10 -2 -6 -11 2 -11C9 -11 12 -2 8 6C5 11 -4 11 -7 6Z',
+            C.paper,
+            LINE.form,
+          ) + stroke('M-2 -8V-2M3 -8V-2', 2),
+        ),
+        ' rotate(16)',
+      ) +
       mirror(
-        at(107, 73, delayed('wiggle', -0.18, HAND.open(12)), ' rotate(20)'),
+        at(
+          108,
+          66,
+          delayed(
+            'wiggle',
+            -0.18,
+            shape(
+              'M-7 6C-10 -2 -6 -11 2 -11C9 -11 12 -2 8 6C5 11 -4 11 -7 6Z',
+              C.paper,
+              LINE.form,
+            ) + stroke('M-2 -8V-2M3 -8V-2', 2),
+          ),
+          ' rotate(16)',
+        ),
       ),
   },
-  // Elbows by the waist, forearms out to the sides, palms open.
   shrug: {
     front: both(
       delayed(
         'shrug',
         0,
-        arm('M114 120Q112 112 108 102') +
-          at(108, 102, HAND.open(10), ' rotate(36) scale(.8)'),
+        stroke('M96 94Q108 98 113 86', 3.4) +
+          shape(
+            'M105 84Q114 76 121 82Q120 91 111 91Q105 90 105 84Z',
+            C.paper,
+            LINE.form,
+          ),
       ),
     ),
   },
-  // Hands meet in front of the chest.
   clap: {
     front:
       both(
-        at(73.5, 123, delayed('clap', 0, HAND.flat), ' rotate(20) scale(.95)'),
-      ) + delayed('flash', 0, stroke('M38 103L31 97M90 103L97 97', 3, C.gold)),
+        at(
+          74,
+          104,
+          delayed(
+            'clap',
+            0,
+            shape(
+              'M-5 8C-9 -2 -6 -14 1 -14C7 -14 10 -2 6 8C3 12 -3 12 -5 8Z',
+              C.paper,
+              LINE.form,
+            ),
+          ),
+          ' rotate(22)',
+        ),
+      ) +
+      delayed(
+        'flash',
+        0,
+        stroke('M38 90L31 85M90 90L97 85M64 81V75', 2.6, C.seal),
+      ),
   },
-  ok: { front: at(100, 111, delayed('pop', 0, HAND.ok), ' rotate(6)') },
+  ok: {
+    front: at(
+      100,
+      86,
+      delayed(
+        'pop',
+        0,
+        // Playful minimal OK doodle: crisp ring + 3 breezy finger arcs!
+        stroke('M0 -7L-3 -22M5 -6L6 -21M9 -3L14 -16', 3.1) +
+          circle(0, 2, 10.5, C.paper, LINE.form) +
+          circle(-2, 1, 4.2, C.paper, LINE.detail),
+      ),
+    ),
+  },
   salute: {
-    back: arm('M22 112Q6 98 10 76'),
-    front: arm('M10 76L16 64') + at(16, 64, HAND.flat, ' rotate(50)'),
+    front:
+      stroke('M33 100Q14 83 18 59', 3.4) +
+      shape(
+        'M16 55L36 45Q41 44 41 49Q40 54 35 55L18 62Q13 60 16 55Z',
+        C.paper,
+        LINE.form,
+      ),
   },
   pray: {
     front:
-      at(64, 98, delayed('plead', 0, prayHands()), ' scale(1.2)') +
-      at(36, 96, sparkle(5, C.gold)) +
-      at(92, 94, sparkle(6, C.gold)),
+      at(
+        64,
+        98,
+        delayed(
+          'plead',
+          0,
+          shape(
+            'M0 -18C-3 -17 -9 -3 -10 8Q-10 14 0 14Q10 14 10 8C9 -3 3 -17 0 -18Z',
+            C.paper,
+            LINE.form,
+          ) + stroke('M0 -16V13', 2.3),
+        ),
+      ) +
+      at(38, 92, sparkle(5, C.ochreBright)) +
+      at(90, 90, sparkle(5.5, C.ochreBright)),
   },
   fist: {
-    back: delayed('pump', 0, arm('M24 112Q6 84 20 50')),
     front:
-      delayed('pump', 0, at(20, 56, HAND.fist, ' rotate(8)')) +
-      stroke('M6 24L1 18M20 18V10M36 22L40 15', 3, C.gold),
+      delayed(
+        'pump',
+        0,
+        stroke('M34 99Q14 78 20 57', 3.4) +
+          shape(
+            'M10 47C10 38 28 38 29 47C30 56 26 62 19 62C12 62 10 56 10 47Z',
+            C.paper,
+            LINE.form,
+          ) +
+          stroke('M15 47V52M20 46V52M25 47V52M12 54Q20 52 26 55', 2.1),
+      ) + stroke('M8 28L3 22M20 24V16M33 27L37 21', 2.6, C.seal),
   },
+  // Two fluid ink arms hugging a hand-stamped vermilion heart!
   heart_hands: {
-    front: at(64, 106, delayed('beat', 0, heartHands()), ' scale(.76)'),
+    front:
+      at(
+        64,
+        93,
+        delayed(
+          'beat',
+          0,
+          `<path d="M0 16C-18 4 -16 -10 -7.5 -10C-3.5 -10 -1 -7 0 -4.5C1 -7 3.5 -10 7.5 -10C16 -10 18 4 0 16Z" fill="${C.seal}" ${outline(2.8)}/>` +
+            `<path d="M-8.5 -4Q-5.5 -6.5 -3.5 -4.5" fill="none" stroke="${C.white}" stroke-width="1.8" stroke-linecap="round" opacity=".75"/>`,
+        ),
+      ) + stroke('M27 80Q34 96 51 92M101 80Q94 96 77 92', 3.5),
   },
-  // The chin on the hand, the index finger along the cheek.
   think: {
     front: at(
-      104,
-      124,
-      delayed('tap', 0, HAND.chin(26)),
-      ' rotate(-10) scale(.95)',
-    ),
-  },
-  shush: { front: at(80, 124, HAND.point(18), ' rotate(-8)') },
-  poke: {
-    front:
-      at(34, 117, delayed('tap', 0, HAND.point(22)), ' rotate(74) scale(.72)') +
-      mirror(
-        at(
-          34,
-          117,
-          delayed('tap', 0, HAND.point(22)),
-          ' rotate(74) scale(.72)',
+      84,
+      98,
+      delayed(
+        'tap',
+        0,
+        shape(
+          'M-18 -2Q-8 -5 2 -5L8 -17Q12 -21 15 -16L10 2Q8 10 -4 9Q-17 8 -18 -2Z',
+          C.paper,
+          LINE.form,
         ),
       ),
+    ),
+  },
+  shush: {
+    front: shape(
+      'M60 98V73Q60 67 64 67Q68 67 68 73V98Q68 105 64 105Q60 105 60 98Z',
+      C.paper,
+      LINE.form,
+    ),
+  },
+  // Cute shy 👉👈 doodle nubs!
+  poke: {
+    front: both(
+      delayed(
+        'tap',
+        0,
+        shape(
+          'M30 98Q38 92 54 94Q60 95 59 100Q58 105 51 104L33 106Q27 104 30 98Z',
+          C.paper,
+          LINE.form,
+        ),
+      ),
+    ),
   },
   facepalm: {
     front:
-      arm('M24 116Q25 100 38 80') +
-      at(38, 80, HAND.open(4), ' scale(-1 1) rotate(-22) scale(1.15)'),
+      stroke('M33 102Q27 83 37 67', 3.4) +
+      shape(
+        'M32 66C30 52 40 43 49 46C56 48 59 58 55 68C51 77 35 76 32 66Z',
+        C.paper,
+        LINE.form,
+      ) +
+      stroke('M39 50L42 62M46 49L48 61', 2.1),
   },
-  // Pointing out to the left.
   point: {
     front:
-      arm('M40 126Q36 112 32 102') +
-      at(32, 102, delayed('jab', 0, HAND.point(28)), ' rotate(-36) scale(.8)'),
+      stroke('M38 104Q30 94 26 84', 3.3) +
+      delayed(
+        'jab',
+        0,
+        shape(
+          'M28 84L10 74Q5 71 8 66Q11 62 16 65L35 74Q41 79 37 86Q33 90 28 84Z',
+          C.paper,
+          LINE.form,
+        ),
+      ),
   },
   finger_up: {
-    back: arm('M108 116Q116 104 110 86'),
-    front: at(111, 90, delayed('wag', 0, HAND.point()), ' rotate(8)'),
+    front: delayed(
+      'wag',
+      0,
+      stroke('M102 98Q112 88 108 72', 3.3) +
+        shape(
+          'M103 74V49Q103 43 108 43Q113 43 113 49V73Q115 80 108 82Q101 81 103 74Z',
+          C.paper,
+          LINE.form,
+        ),
+    ),
   },
 };
 
-// ── Things held, worn near, or happening around the head ────────────────
+// ── Badges, Props & Editorial Print Effects ─────────────────────────────
 
-const badge = (color, text, x = 98, y = 26) => {
+const badge = (color, text, x = 96, y = 24) => {
   const count = text.length;
-  const width = count * 13 + 12;
-  const scale = count > 2 ? 0.8 : 1;
+  const width = count * 12.5 + 14;
+  const scale = count > 2 ? 0.78 : 0.96;
   return at(
     x,
     y,
-    `<rect x="${-width / 2}" y="-14" width="${width}" height="28" rx="14" fill="${color}" stroke="${C.white}" stroke-width="2.5"/>` +
+    `<rect x="${-width / 2}" y="-13" width="${width}" height="26" rx="13" fill="${color}" stroke="${C.ink}" stroke-width="2.4"/>` +
       [...text]
         .map((glyph, index) =>
           at(
             (index - (count - 1) / 2) * 12 * scale,
             0,
-            stroke(GLYPHS[glyph], 3, C.white),
+            stroke(GLYPHS[glyph], 2.8, C.white),
             ` scale(${scale})`,
           ),
         )
@@ -447,8 +442,8 @@ const qmark = (x, y, scale, delay) =>
     at(
       x,
       y,
-      pinned('M-4 -6Q-4 -11 0 -11Q5 -11 5 -6Q5 -2 0 0V3', 3.2, C.blue) +
-        `<circle cy="8" r="2.4" fill="${C.blue}" stroke="${C.white}" stroke-width="1.6"/>`,
+      pinned('M-4 -6Q-4 -11 0 -11Q5 -11 5 -6Q5 -2 0 0V3', 3.1, C.indigo) +
+        `<circle cy="8" r="2.3" fill="${C.indigo}" stroke="${C.white}" stroke-width="1.6"/>`,
       ` scale(${scale})`,
     ),
   );
@@ -460,22 +455,20 @@ const bill = (x, y, rotation, delay) =>
     at(
       x,
       y,
-      rect(-10, -6, 20, 12, 2, C.mint, LINE.small) +
-        circle(0, 0, 3.2, light(C.mint), 1.6),
+      rect(-10, -6, 20, 12, 2, C.pineSoft, LINE.detail) +
+        circle(0, 0, 3, C.pine, 1.5),
       ` rotate(${rotation})`,
     ),
   );
 
-const CUP = 'M86 76L106 76L103 112Q96 116 89 112Z';
-
 const CONFETTI = [
-  [38, 16, 20, C.heart, 0],
-  [51, 12, -30, C.blue, 1],
-  [64, 9, 50, C.green, 0],
-  [77, 12, 40, C.yellow, 1],
-  [90, 16, -20, C.green, 0],
-  [46, 28, 70, C.yellow, 0],
-  [83, 27, -60, C.heart, 1],
+  [36, 16, 20, C.seal, 0],
+  [50, 11, -30, C.indigo, 1],
+  [64, 9, 50, C.pine, 0],
+  [78, 12, 40, C.ochreBright, 1],
+  [92, 16, -20, C.pine, 0],
+  [44, 26, 70, C.ochreBright, 0],
+  [84, 25, -60, C.seal, 1],
 ];
 
 const flame = (x, y, scale, delay) =>
@@ -486,29 +479,21 @@ const flame = (x, y, scale, delay) =>
       x,
       y,
       shape(
-        'M0 12C-12 6 -10 -6 -2 -14C-2 -6 6 -6 4 -16C16 -6 14 6 0 12Z',
-        C.orange,
-        LINE.part,
+        'M0 12C-11 6 -9 -6 -2 -13C-2 -5 6 -5 4 -15C15 -5 13 6 0 12Z',
+        C.sealBright,
+        LINE.detail,
       ) +
-        `<path d="M0 10C-5 6 -4 0 0 -4C1 0 5 0 4 6C3 9 1 10 0 10Z" fill="${C.yellow}"/>`,
+        `<path d="M0 9.5C-4.5 6 -3.5 0 0 -4C1 0 4.5 0 3.5 6C2.5 8.5 1 9.5 0 9.5Z" fill="${C.ochreBright}"/>`,
       ` scale(${scale})`,
     ),
   );
 
-// A small cloud of breath or steam.
 const PUFF =
   'M-8 4A4.5 4.5 0 0 1 -6 -4A6 6 0 0 1 5 -6A5 5 0 0 1 9 3A3.5 3.5 0 0 1 6 7H-5A3.5 3.5 0 0 1 -8 4Z';
 const puff = (x, y, scale = 1) =>
-  at(
-    x,
-    y,
-    `<path d="${PUFF}" fill="${C.white}" ${outline(2.2 / scale)}/>`,
-    ` scale(${scale})`,
-  );
+  at(x, y, shape(PUFF, C.white, 2.1 / scale), ` scale(${scale})`);
 
-// Stars circle above the head on a flat ellipse. Each gets its own keyframes,
-// a third of the way round from the last, so the still picture is a ring too.
-const ORBIT = { x: 64, y: 15, across: 30, depth: 7, steps: 16 };
+const ORBIT = { x: 64, y: 16, across: 29, depth: 6.5, steps: 16 };
 const STARTS = [0.25, 0.25 + 1 / 3, 0.25 + 2 / 3];
 const orbitAt = (turn) => {
   const angle = turn * 2 * Math.PI;
@@ -519,109 +504,92 @@ const orbitAt = (turn) => {
 };
 
 export const BACK_EXTRAS = {
-  pillow: litRect(-2, 22, 62, 84, 24, C.paper),
+  pillow: rect(-2, 22, 62, 84, 22, C.paper, LINE.form),
 };
 
-// Colour in the skin itself, drawn under the glasses and the mouth. An entry
-// that depends on the eyes is a function of the lens they sit in.
+// Drawn inside the head contour (cheek brush dabs, heat wash, tired eyebags).
 export const SKIN_EXTRAS = {
-  blush:
-    `<ellipse cx="38" cy="82" rx="6" ry="4" fill="${C.blush}" opacity=".7"/>` +
-    `<ellipse cx="90" cy="82" rx="6" ry="4" fill="${C.blush}" opacity=".7"/>`,
-  flush: `<path d="${MASK}" fill="${C.heart}" opacity=".38"/>`,
-  // A tired line that follows the lower rim of each eye.
-  eyebags: ({ R }) => {
-    const reach = R + 4.6;
-    const dx = +(reach * Math.sin(0.63)).toFixed(1);
-    const y = +(EYE_Y + reach * Math.cos(0.63)).toFixed(1);
-    return stroke(
-      EYE_X.map(
-        (x) => `M${x - dx} ${y}A${reach} ${reach} 0 0 0 ${x + dx} ${y}`,
-      ).join(''),
-      2.6,
-      C.skinShade,
-    );
-  },
+  // Signature vermilion ink-brush cheek dabs!
+  blush: stroke(
+    'M33 69L41 66M34 73.5L42 70.5M86 66L94 69M85 70.5L93 73.5',
+    2.5,
+    C.seal,
+    0.78,
+  ),
+  flush:
+    `<path d="M30 41Q64 25 98 41" fill="none" stroke="${C.seal}" stroke-width="14" stroke-linecap="round" opacity=".28"/>` +
+    stroke('M33 68L41 65M87 65L95 68', 2.4, C.seal, 0.65),
+  eyebags: () =>
+    EYE_X.map((x) =>
+      stroke(
+        `M${x - 7} ${EYE_Y + 9.5}Q${x} ${EYE_Y + 13} ${x + 7} ${EYE_Y + 9.5}`,
+        2,
+        C.inkSoft,
+        0.75,
+      ),
+    ).join(''),
 };
 
-// Drawn with the head, over the face: they tilt and move with it.
 export const HEAD_EXTRAS = {
   tears_joy:
-    at(24, 86, teardrop(), ' rotate(-55) scale(1.1)') +
-    at(104, 86, teardrop(), ' rotate(55) scale(1.1)'),
+    at(23, 76, teardrop(), ' rotate(-55) scale(1.05)') +
+    at(105, 76, teardrop(), ' rotate(55) scale(1.05)'),
   tears_stream:
-    stroke('M45 77Q40 88 43 98', 5.5, C.tear) +
-    stroke('M83 77Q88 88 85 98', 5.5, C.tear) +
-    `<g class="drop">${at(43, 102, teardrop(), ' scale(.7)')}${at(85, 102, teardrop(), ' scale(.7)')}</g>`,
-  // Tears arc out from the outer corner of each eye, wherever its rim is.
-  tears_fountain: ({ R }) => {
-    const out = +((R + 1) * Math.SQRT1_2).toFixed(1);
-    const y = +(EYE_Y + out).toFixed(1);
-    return (
-      [
-        `M${EYE_X[0] - out} ${y}Q24 42 10 62`,
-        `M${EYE_X[1] + out} ${y}Q104 42 118 62`,
-      ]
-        .map((d) => stroke(d, 9, C.tearDark) + stroke(d, 5.4, C.tear))
-        .join('') +
-      `<g class="drop">${at(10, 70, teardrop(), ' scale(.85)')}${at(118, 70, teardrop(), ' scale(.85)')}</g>`
-    );
-  },
-  // One tear from under the left eye.
-  tear: ({ R }) => {
-    const x = +(EYE_X[0] - (R + 3.2) * 0.57).toFixed(1);
-    const y = +(EYE_Y + (R + 3.2) * 0.82).toFixed(1);
-    return (
-      stroke(`M${x} ${y}Q${x - 3} ${y + 8} ${x - 1} ${y + 15}`, 4.6, C.tear) +
-      `<g class="drop">${at(x - 1, y + 19, teardrop(), ' scale(.62)')}</g>`
-    );
-  },
-  // Tears pooling along the bottom of each eye, inside its outline.
-  tears_well: ({ R }) => {
-    const r = R - 1.6;
-    const half = +Math.sqrt(r * r - 9).toFixed(1);
-    const y = EYE_Y + 3;
-    return EYE_X.map(
+    stroke('M46 66Q42 78 44 89', 5.2, C.indigoBright) +
+    stroke('M82 66Q86 78 84 89', 5.2, C.indigoBright) +
+    `<g class="drop">${at(44, 94, teardrop(), ' scale(.7)')}${at(84, 94, teardrop(), ' scale(.7)')}</g>`,
+  tears_fountain: () =>
+    ['M37 62Q23 44 11 63', 'M91 62Q105 44 117 63']
+      .map((d) => stroke(d, 7.6, C.ink) + stroke(d, 4.4, C.indigoBright))
+      .join('') +
+    `<g class="drop">${at(11, 71, teardrop(), ' scale(.8)')}${at(117, 71, teardrop(), ' scale(.8)')}</g>`,
+  tear: () =>
+    stroke('M40 66Q37 74 39 81', 4, C.indigoBright) +
+    `<g class="drop">${at(39, 86, teardrop(), ' scale(.62)')}</g>`,
+  tears_well: () =>
+    EYE_X.map(
       (x) =>
-        `<path d="M${x - half} ${y}A${r} ${r} 0 0 0 ${x + half} ${y}Q${x} ${y + 4.5} ${x - half} ${y}Z" fill="${C.tear}" opacity=".8"/>` +
-        dot(x + 4, y + 3, 1.3, C.white),
-    ).join('');
-  },
-  sweat: `<g class="drop">${at(98, 38, teardrop(), ' scale(1.2)')}</g>`,
-  sweat_many: `<g class="drop">${at(22, 40, teardrop(), ' scale(1)')}${at(106, 36, teardrop(), ' scale(1.1)')}${at(100, 58, teardrop(), ' scale(.8)')}</g>`,
-  snot: `<g class="breathe">${circle(49, 87, 7, C.bubble, LINE.small)}${dot(47, 84.5, 1.6, C.white)}</g>`,
+        `<path d="M${x - 7} ${EYE_Y + 4}Q${x} ${EYE_Y + 9} ${x + 7} ${EYE_Y + 4}" fill="none" stroke="${C.indigoBright}" stroke-width="3.6" stroke-linecap="round"/>` +
+        dot(x + 3.5, EYE_Y + 6.5, 1.2, C.white),
+    ).join(''),
+  sweat: `<g class="drop">${at(95, 40, teardrop(), ' scale(1.1)')}</g>`,
+  sweat_many: `<g class="drop">${at(22, 42, teardrop(), ' scale(.95)')}${at(106, 38, teardrop(), ' scale(1.05)')}${at(100, 60, teardrop(), ' scale(.75)')}</g>`,
+  snot: `<g class="breathe">${circle(51, 74, 7, C.indigoSoft, LINE.detail)}${dot(48.8, 71.5, 1.5, C.white)}</g>`,
   clown_nose:
-    litCircle(64, 78, 8.5, C.heart, LINE.part, LIGHT_SMALL) +
-    dot(61.5, 75, 2, C.white),
+    circle(64, 66.5, 8.2, C.seal, LINE.part) + dot(61.4, 63.8, 2, C.white),
   crack:
-    stroke('M62 10L55 28L68 40L54 56L67 68L56 84L66 98L60 105', 4.4, C.white) +
-    stroke('M62 10L55 28L68 40L54 56L67 68L56 84L66 98L60 105', 2.2),
-  veins: `<g class="pulse">${at(98, 26, ['M-10 -4Q-4 -4 -4 -10', 'M10 -4Q4 -4 4 -10', 'M-10 4Q-4 4 -4 10', 'M10 4Q4 4 4 10'].map((d) => pinned(d, 3.4, C.heart)).join(''))}</g>`,
+    stroke('M63 18L56 35L68 47L55 62L67 74L57 88L65 100L61 105', 4.6, C.white) +
+    stroke('M63 18L56 35L68 47L55 62L67 74L57 88L65 100L61 105', 2.4),
+  veins: `<g class="pulse">${at(93, 30, ['M-9 -4Q-4 -4 -4 -9', 'M9 -4Q4 -4 4 -9', 'M-9 4Q-4 4 -4 9', 'M9 4Q4 4 4 9'].map((d) => pinned(d, 3.1, C.seal)).join(''))}</g>`,
   steam:
-    delayed('puff', 0, puff(13, 66, 0.8) + puff(5, 54, 1.1)) +
-    delayed('puff', -0.5, puff(115, 66, 0.8) + puff(123, 54, 1.1)),
-  // A huff of contempt from the nose.
-  snort: puff(47, 88, 0.55) + puff(83, 82, 0.5),
-  // The soul leaving by the mouth.
+    delayed('puff', 0, puff(13, 62, 0.8) + puff(6, 50, 1.05)) +
+    delayed('puff', -0.5, puff(115, 62, 0.8) + puff(122, 50, 1.05)),
+  snort: puff(46, 73, 0.52) + puff(82, 68, 0.48),
   soul:
-    `<path d="M77 93C92 90 100 76 102 56C102 50 103 44 104 40A10 10 0 1 1 121 42C119 54 112 60 108 68C100 84 90 92 77 93Z" fill="${C.white}" fill-opacity=".92" ${outline(LINE.part)}/>` +
-    dot(109, 38, 1.6) +
-    dot(116, 38.5, 1.6) +
-    `<ellipse cx="112.5" cy="44" rx="1.8" ry="2.2" fill="${C.line}"/>`,
+    shape(
+      'M77 82C91 79 99 66 101 48C101 42 102 36 104 32A10 10 0 1 1 120 35C118 46 111 53 107 61C99 75 90 82 77 82Z',
+      C.white,
+      LINE.part,
+    ) +
+    dot(109, 31, 1.5) +
+    dot(115.5, 31.5, 1.5) +
+    ellipse(112, 36.5, 1.7, 2.1, C.ink, 0),
 };
 
+const CUP = 'M86 76L106 76L103 111Q96 115 89 111Z';
+
 export const EXTRAS = {
-  badge_ac: badge(C.green, 'AC'),
-  badge_wa: badge(C.heart, 'WA'),
-  badge_tle: badge(C.amber, 'TLE'),
-  badge_mle: badge(C.purple, 'MLE'),
-  badge_lgtm: badge(C.green, 'LGTM', 94, 24),
+  badge_ac: badge(C.pine, 'AC'),
+  badge_wa: badge(C.seal, 'WA'),
+  badge_tle: badge(C.ochre, 'TLE'),
+  badge_mle: badge(C.plum, 'MLE'),
+  badge_lgtm: badge(C.pine, 'LGTM', 94, 24),
   hearts:
-    delayed('float', 0, at(102, 22, heart(), ' scale(.9)')) +
-    delayed('float', -1.2, at(116, 44, heart(C.orange), ' scale(.6)')),
+    delayed('float', 0, at(101, 24, heart(), ' scale(.9)')) +
+    delayed('float', -1.2, at(115, 45, heart(C.sealBright), ' scale(.6)')),
   sparkles:
-    delayed('float', 0, at(104, 24, sparkle(8))) +
-    delayed('float', -1, at(18, 30, sparkle(6))) +
+    delayed('float', 0, at(103, 24, sparkle(8))) +
+    delayed('float', -1, at(19, 30, sparkle(6))) +
     delayed('float', -1.8, at(112, 64, sparkle(5))),
   zzz: [
     [90, 40, 0.75, 0],
@@ -632,270 +600,262 @@ export const EXTRAS = {
       delayed(
         'float',
         delay,
-        at(x, y, pinned('M-5 -5H5L-5 5H5', 2.8, C.blue), ` scale(${scale})`),
+        at(x, y, pinned('M-5 -5H5L-5 5H5', 2.7, C.indigo), ` scale(${scale})`),
       ),
     )
     .join(''),
   question:
-    qmark(100, 26, 1.2, 0) +
-    qmark(114, 46, 0.8, -1.1) +
-    qmark(22, 30, 0.9, -0.6),
+    qmark(100, 26, 1.15, 0) +
+    qmark(114, 46, 0.78, -1.1) +
+    qmark(22, 30, 0.88, -0.6),
   exclaim:
     delayed(
       'pulse',
       0,
-      at(100, 28, pinned('M0 -10V3', 4.4, C.heart) + dot(0, 9, 2.6, C.heart)),
+      at(100, 28, pinned('M0 -10V3', 4.1, C.seal) + dot(0, 9, 2.5, C.seal)),
     ) +
     delayed(
       'pulse',
       -0.4,
-      at(116, 44, pinned('M0 -7V2', 3.4, C.heart) + dot(0, 7, 2, C.heart)),
+      at(115, 44, pinned('M0 -7V2', 3.2, C.seal) + dot(0, 7, 1.9, C.seal)),
     ),
   thought:
-    circle(90, 34, 2.8, C.white, LINE.small) +
-    circle(98, 25, 4, C.white, LINE.small) +
-    circle(110, 12, 6.5, C.white, LINE.small),
+    circle(90, 34, 2.8, C.paper, LINE.detail) +
+    circle(98, 25, 4, C.paper, LINE.detail) +
+    circle(110, 12, 6.2, C.paper, LINE.detail),
   stars: STARTS.map((start, index) => {
     const [x, y] = orbitAt(start);
-    return `<g class="orbit${index}" transform="translate(${x} ${y})">${sparkle(7, C.yellow)}</g>`;
+    return `<g class="orbit${index}" transform="translate(${x} ${y})">${sparkle(7, C.ochreBright)}</g>`;
   }).join(''),
   rain:
     at(
       64,
-      22,
-      litPath(
-        'M-26 6A10 10 0 0 1 -18 -8A14 14 0 0 1 8 -10A11 11 0 0 1 28 4A6 6 0 0 1 24 12H-22A8 8 0 0 1 -26 6Z',
-        C.grey,
+      20,
+      shape(
+        'M-25 6A10 10 0 0 1 -17 -8A13.5 13.5 0 0 1 8 -10A10.5 10.5 0 0 1 27 4A6 6 0 0 1 23 12H-21A7.5 7.5 0 0 1 -25 6Z',
+        C.slateSoft,
+        LINE.part,
       ),
     ) +
-    `<g class="drop">${[-14, 2, 18].map((x) => stroke(`M${64 + x} 38V46`, 3, C.tear)).join('')}</g>`,
+    `<g class="drop">${[-14, 0, 14].map((x) => stroke(`M${64 + x} 35V42`, 2.6, C.indigoBright)).join('')}</g>`,
   flames:
-    flame(44, 29, 0.8, 0) +
-    flame(64, 23, 1.05, -0.3) +
-    flame(84, 29, 0.8, -0.6),
+    flame(44, 28, 0.78, 0) + flame(64, 22, 1, -0.3) + flame(84, 28, 0.78, -0.6),
   money:
-    bill(14, 40, -20, 0) + bill(112, 30, 25, -0.8) + bill(104, 78, -15, -1.6),
+    bill(15, 40, -20, 0) + bill(111, 30, 25, -0.8) + bill(104, 78, -15, -1.6),
   confetti: CONFETTI.map(([x, y, rotation, color, big]) =>
     at(
       x,
       y,
-      `<rect x="-4" y="-2.5" width="${big ? 9 : 7}" height="5" rx="1.2" fill="${color}" stroke="${C.white}" stroke-width="1.6"/>`,
+      `<rect x="-4" y="-2.4" width="${big ? 9 : 7}" height="4.8" rx="1.2" fill="${color}" stroke="${C.ink}" stroke-width="1.4"/>`,
       ` rotate(${rotation})`,
     ),
   ).join(''),
   blanket:
-    litPath('M70 34H120Q130 34 130 44V96Q130 106 120 106H70Z', C.blue) +
-    stroke('M88 56Q108 52 126 58M90 84Q110 80 126 86', 2.6, light(C.blue)) +
-    litPath('M66 32H80V108H66Q62 70 66 32Z', C.paper, LINE.part, LIGHT_SMALL),
-  // Running off to the right: speed lines, dust and sweat left behind.
+    shape(
+      'M70 34H118Q126 34 126 44V96Q126 106 118 106H70Z',
+      C.indigoSoft,
+      LINE.form,
+    ) +
+    stroke('M88 54H122M88 70H122M88 86H122', 2.2, C.indigo, 0.55) +
+    shape('M66 32H80V108H66Q62 70 66 32Z', C.paper, LINE.part),
   dash:
     ['M2 52H22', 'M-2 66H18', 'M4 80H24']
       .map((d, index) =>
-        delayed('streak', -index * 0.17, stroke(d, 3.4, C.greyDark)),
+        delayed('streak', -index * 0.17, stroke(d, 3, C.inkSoft)),
       )
       .join('') +
-    delayed('puff', 0, puff(18, 98, 1.1)) +
-    delayed('puff', -0.6, puff(6, 90, 0.8)) +
+    delayed('puff', 0, puff(18, 96, 1.05)) +
+    delayed('puff', -0.6, puff(6, 88, 0.78)) +
     at(24, 34, teardrop(), ' rotate(-70)') +
-    at(12, 42, teardrop(), ' rotate(-70) scale(.7)'),
+    at(12, 42, teardrop(), ' rotate(-70) scale(.68)'),
   speech_dots: at(
     94,
     24,
     shape(
-      'M-18 -12H18Q26 -12 26 -4V6Q26 14 18 14H-4L-12 22V14H-18Q-26 14 -26 6V-4Q-26 -12 -18 -12Z',
-      C.white,
+      'M-18 -12H18Q25 -12 25 -4V6Q25 14 18 14H-4L-12 22V14H-18Q-25 14 -25 6V-4Q-25 -12 -18 -12Z',
+      C.paper,
       LINE.part,
     ) +
-      dot(-10, 1, 2.6) +
-      dot(0, 1, 2.6) +
-      dot(10, 1, 2.6),
+      dot(-10, 1, 2.5) +
+      dot(0, 1, 2.5) +
+      dot(10, 1, 2.5),
   ),
   bulb: at(
     96,
     32,
-    `<g class="flicker">${stroke('M0 -26V-21M-17 -16L-13 -13M17 -16L13 -13M-22 0H-18M22 0H18', 3, C.gold)}</g>` +
-      litPath(
-        'M0 -14C-11 -14 -15 -4 -9 4C-6 8 -5 10 -5 13H5C5 10 6 8 9 4C15 -4 11 -14 0 -14Z',
-        C.yellow,
+    `<g class="flicker">${stroke('M0 -25V-20M-16 -15L-12 -12M16 -15L12 -12M-21 0H-17M21 0H17', 2.5, C.ochre)}</g>` +
+      shape(
+        'M0 -14C-11 -14 -14 -4 -9 4C-6 8 -5 10 -5 13H5C5 10 6 8 9 4C14 -4 11 -14 0 -14Z',
+        C.ochreSoft,
         LINE.part,
-        LIGHT_SMALL,
       ) +
-      rect(-5, 13, 10, 7, 2, C.grey, LINE.small) +
-      stroke('M-3 3L0 -2L3 3', 2, C.gold),
+      rect(-5, 13, 10, 6.5, 2, C.slateSoft, LINE.detail) +
+      stroke('M-3 4L0 -2L3 4', 2, C.seal),
   ),
-  // Held by the handle and swept across the face.
   magnifier: swing(
     'scan',
-    [114, 92],
+    [110, 92],
     at(
       82,
-      60,
-      `<circle r="17" fill="${C.white}" fill-opacity=".28" stroke="${C.line}" stroke-width="9"/>` +
-        `<circle r="17" fill="none" stroke="${C.brown}" stroke-width="4.6"/>` +
-        stroke('M12 12L32 32', 9) +
-        stroke('M12 12L32 32', 5, C.brown),
-    ) + hold(114, 92, 45),
+      58,
+      `<circle r="16.5" fill="${C.indigoSoft}" fill-opacity=".42" ${outline(5.8)}/>` +
+        `<circle r="16.5" fill="none" stroke="${C.brown}" stroke-width="2.6"/>` +
+        stroke('M-9 -7Q-5 -11 1 -11.5', 2, C.white, 0.85) +
+        stroke('M12 12L30 30', 6.8) +
+        stroke('M12 12L30 30', 3.4, C.brown),
+    ) + hold(110, 92),
   ),
   bug: delayed(
     'wobble',
     0,
     at(
       64,
-      23,
+      20,
       stroke(
         'M-5 -7L-8 -12M5 -7L8 -12M-8 -2H-14M8 -2H14M-7 4L-12 9M7 4L12 9',
-        2.2,
+        2.1,
       ) +
-        litEllipse(0, 2, 8.5, 9.5, C.green, LINE.part, LIGHT_SMALL) +
-        stroke('M0 -7V11', 2, C.line) +
-        dot(-3.5, 1, 1.5) +
-        dot(3.5, 5, 1.5) +
+        ellipse(0, 2, 8.2, 9.2, C.pineSoft, LINE.detail) +
+        stroke('M0 -7V11', 2) +
+        dot(-3.5, 1.5, 1.4) +
+        dot(3.5, 5, 1.4) +
         dot(-3.5, 7, 1.2) +
-        circle(0, -9, 4.2, C.line, 1),
+        circle(0, -8.5, 3.8, C.ink, 1),
     ),
   ),
   rocket: at(
     100,
     26,
-    `<g class="flicker">${shape('M-5 10Q0 28 5 10Z', C.orange, LINE.small)}</g>` +
-      shape('M-9 6L-17 17L-8 14Z', C.heart, LINE.small) +
-      shape('M9 6L17 17L8 14Z', C.heart, LINE.small) +
-      litPath(
-        'M0 -22Q10 -10 9 10H-9Q-10 -10 0 -22Z',
-        C.paper,
-        LINE.part,
-        lightOnSmall(38),
-      ) +
-      circle(0, -4, 4.6, C.blue, LINE.small),
+    `<g class="flicker">${shape('M-5 10Q0 26 5 10Z', C.ochreBright, LINE.fine)}</g>` +
+      shape('M-9 6L-16 16L-8 13Z', C.seal, LINE.fine) +
+      shape('M9 6L16 16L8 13Z', C.seal, LINE.fine) +
+      shape('M0 -21Q9.5 -9 8.5 10H-8.5Q-9.5 -9 0 -21Z', C.paper, LINE.part) +
+      circle(0, -4, 4.4, C.indigoSoft, LINE.detail),
     ' rotate(38)',
   ),
   clock: at(
     26,
     26,
-    litCircle(0, 0, 14, C.paper, LINE.part, LIGHT_SMALL) +
-      stroke('M0 0V-8M0 0L6 3', 2.8) +
-      stroke('M0 -11V-9M11 0H9M0 11V9M-11 0H-9', 2),
+    circle(0, 0, 13.5, C.paper, LINE.part) +
+      stroke('M0 0V-7.5M0 0L5.5 2.5', 2.4) +
+      dot(0, 0, 1.6, C.seal) +
+      stroke('M0 -10.5V-8.8M10.5 0H8.8M0 10.5V8.8M-10.5 0H-8.8', 1.8),
   ),
   moon:
     at(
       104,
       24,
-      litPath(
-        'M6 -13A14 14 0 1 0 6 13A11 11 0 1 1 6 -13Z',
-        C.yellow,
+      shape(
+        'M6 -13A13.5 13.5 0 1 0 6 13A10.5 10.5 0 1 1 6 -13Z',
+        C.ochreBright,
         LINE.part,
-        LIGHT_SMALL,
       ),
-    ) + delayed('float', 0, at(88, 18, sparkle(4.5))),
+    ) + delayed('float', 0, at(88, 18, sparkle(4.4))),
   broken_heart: at(
     100,
     26,
-    heart() + stroke('M0 -8L-3 -2L2 2L-1 9', 2.2, C.white),
-    ' scale(1.4)',
+    heart() + stroke('M0 -8L-3 -2L2 2L-1 8.5', 2.2, C.white),
+    ' scale(1.35)',
   ),
   laptop:
-    litRect(29, 96, 70, 25, 5, C.grey) +
-    circle(64, 109, 4.5, C.orange, LINE.small) +
-    shape('M20 121H108L104 126H24Z', C.greyDark, LINE.part),
+    shape('M30 92H98L94 118H34Z', C.wash, LINE.form) +
+    stroke(
+      'M56 101L51 105L56 109M72 101L77 105L72 109M66 100L62 110',
+      2.4,
+      C.seal,
+    ) +
+    stroke('M36 90Q41 85 47 90M81 90Q87 85 92 90', 3.2),
   mug: [
-    delayed('float', 0, stroke('M96 80Q92 74 96 68', 2.8, C.grey)),
-    delayed('float', -1, stroke('M104 82Q100 76 104 70', 2.8, C.grey)),
-    shape('M108 96H114Q122 96 122 104Q122 112 114 112H108', 'none', 3),
-    litRect(84, 90, 26, 28, 5, C.orange, LINE.form, LIGHT_SMALL),
-    stroke('M91 100H103', 2.4, C.paper),
-    hold(88, 114),
+    delayed('float', 0, stroke('M95 79Q91 73 95 67', 2.4, C.inkSoft)),
+    delayed('float', -1, stroke('M103 81Q99 75 103 69', 2.4, C.inkSoft)),
+    shape('M108 95H114Q121 95 121 103Q121 111 114 111H108', 'none', 2.8),
+    rect(84, 89, 25, 27, 4.5, C.sealSoft, LINE.form),
+    stroke('M91 99H102', 2.4, C.seal),
+    hold(86, 110),
   ].join(''),
   bowl: [
-    litPath('M32 100Q32 78 64 78Q96 78 96 100Z', C.paper),
-    stroke('M80 78L102 54M86 80L108 60', 3.4, C.brown),
-    litPath('M28 100H100Q100 124 64 124Q28 124 28 100Z', C.orange),
-    stroke('M34 107H94', 2.4, C.orangeDark),
+    shape('M34 99Q34 80 64 80Q94 80 94 99Z', C.paper, LINE.part),
+    stroke('M79 80L100 56M85 82L106 62', 3, C.brown),
+    shape('M29 99H99Q99 121 64 121Q29 121 29 99Z', C.seal, LINE.form),
+    stroke('M35 106H93', 2.2, C.paper, 0.78),
   ].join(''),
   bowl_dirt: [
-    litPath('M32 100Q34 82 64 84Q94 82 96 100Z', C.soil),
-    dot(50, 94, 2.4, C.cocoa),
-    dot(70, 90, 2.4, C.cocoa),
-    dot(82, 96, 2.4, C.cocoa),
-    stroke('M80 84L104 62', 3.6, C.grey),
-    litPath('M28 100H100Q100 124 64 124Q28 124 28 100Z', C.paper),
-    stroke('M34 107H94', 2.4, C.grey),
+    shape('M34 99Q36 83 64 85Q92 83 94 99Z', C.brownSoft, LINE.part),
+    dot(50, 93, 2, C.soil),
+    dot(70, 90, 2, C.soil),
+    dot(81, 95, 2, C.soil),
+    stroke('M79 85L102 64', 3.2, C.slate),
+    shape('M29 99H99Q99 121 64 121Q29 121 29 99Z', C.paper, LINE.form),
+    stroke('M35 106H93', 2, C.inkSoft, 0.55),
   ].join(''),
   tea: [
-    hold(96, 110),
-    // The drink and its pearls go in before the cup's outline, which would
-    // otherwise lose its inner half to them.
+    hold(94, 107),
     `<path d="${CUP}" fill="${C.paper}"/>`,
-    litPath(
-      'M87.5 92L104.5 92L103 112Q96 116 89 112Z',
-      C.milkTea,
-      0,
-      LIGHT_SMALL,
-    ),
-    dot(92, 108, 2.2, C.cocoa),
-    dot(97, 110, 2.2, C.cocoa),
-    dot(100, 105, 2.2, C.cocoa),
-    stroke(`${CUP}`, LINE.part),
-    rect(83, 71, 26, 6, 3, C.orange, LINE.small),
-    stroke('M98 71L104 52', 4.4, C.orange),
+    `<path d="M87.5 91L104.5 91L103 111Q96 115 89 111Z" fill="${C.milkTea}"/>`,
+    dot(92, 107, 2.2),
+    dot(97, 109, 2.2),
+    dot(100, 104, 2.2),
+    stroke(CUP, LINE.part),
+    rect(83, 71, 26, 5.5, 2.5, C.seal, LINE.detail),
+    stroke('M98 71L104 52', 4, C.seal),
   ].join(''),
   mooncake: [
-    hold(94, 112),
-    litCircle(94, 98, 18, C.crust),
-    `<circle cx="94" cy="98" r="12" fill="none" stroke="${C.crustDark}" stroke-width="2.4"/>`,
-    stroke('M94 89V107M85 98H103M88 92L100 104M100 92L88 104', 2, C.crustDark),
+    hold(94, 108),
+    circle(94, 96, 17, C.ochreSoft, LINE.form),
+    `<circle cx="94" cy="96" r="11.5" fill="none" stroke="${C.ochre}" stroke-width="2.2"/>`,
+    stroke('M94 88V104M86 96H102M89 91L99 101M99 91L89 101', 1.8, C.ochre),
   ].join(''),
   brick: [
-    hold(96, 112, -10),
+    hold(95, 108),
     at(
+      97,
       98,
-      100,
-      litRect(-17, -9, 34, 18, 2, C.brick, LINE.form, lightOnSmall(-12)) +
-        dot(-8, 0, 2.4, shade(C.brick)) +
-        dot(0, 0, 2.4, shade(C.brick)) +
-        dot(8, 0, 2.4, shade(C.brick)),
+      rect(-16, -8.5, 32, 17, 2, C.seal, LINE.part) +
+        dot(-8, 0, 2.1, C.sealDeep) +
+        dot(0, 0, 2.1, C.sealDeep) +
+        dot(8, 0, 2.1, C.sealDeep),
       ' rotate(-12)',
     ),
   ].join(''),
   melon: [
-    hold(96, 114),
+    hold(94, 109),
     at(
-      96,
-      94,
-      shape('M-21 -6A21 21 0 0 0 21 -6Z', C.green, LINE.part) +
-        `<path d="M-17 -6A17 17 0 0 0 17 -6Z" fill="${C.paper}"/>` +
-        `<path d="M-14.5 -6A14.5 14.5 0 0 0 14.5 -6Z" fill="${C.heart}"/>` +
-        dot(-6, 2, 1.7) +
-        dot(2, 5, 1.7) +
-        dot(7, 0, 1.7),
+      95,
+      92,
+      shape('M-20 -5A20 20 0 0 0 20 -5Z', C.pine, LINE.part) +
+        `<path d="M-16.2 -5A16.2 16.2 0 0 0 16.2 -5Z" fill="${C.paper}"/>` +
+        `<path d="M-13.6 -5A13.6 13.6 0 0 0 13.6 -5Z" fill="${C.sealBright}"/>` +
+        dot(-5.5, 2.5, 1.6) +
+        dot(2, 5, 1.6) +
+        dot(6.5, 0.5, 1.6),
     ),
   ].join(''),
   book: [
-    shape('M20 98L64 104L108 98V120L64 126L20 120Z', C.orange),
-    shape('M24 96L62 102V122L24 117Z', C.paper, LINE.part),
-    // The far page turns away from the light.
-    shape('M104 96L66 102V122L104 117Z', tone(C.paper, -0.05), LINE.part),
+    shape('M22 96L64 102L106 96V117L64 123L22 117Z', C.seal, LINE.form),
+    shape('M26 94L62 100V119L26 114Z', C.paper, LINE.detail),
+    shape('M102 94L66 100V119L102 114Z', C.wash, LINE.detail),
     stroke(
-      'M30 104L56 108M30 110L56 114M98 104L72 108M98 110L72 114',
-      1.8,
-      C.greyDark,
+      'M32 102L56 106M32 108L56 112M96 102L72 106M96 108L72 112',
+      1.7,
+      C.inkSoft,
     ),
   ].join(''),
   duck: at(
+    97,
     98,
-    100,
-    stroke('M-14 2L-21 -5L-11 -3', 2.6) +
-      litEllipse(0, 6, 17, 12, C.yellow, LINE.part, LIGHT_SMALL) +
-      shape('M-4 4Q4 -1 10 6Q2 10 -4 4Z', C.gold, LINE.small) +
-      litCircle(8, -10, 10, C.yellow, LINE.part, LIGHT_SMALL) +
-      shape('M17 -10L27 -8L17 -4Z', C.orange, LINE.small) +
-      dot(11, -13, 1.9),
+    stroke('M-13 2L-20 -5L-10 -3', 2.4) +
+      ellipse(0, 6, 16, 11, C.ochreBright, LINE.part) +
+      shape('M-4 4Q4 -1 10 6Q2 10 -4 4Z', C.ochre, LINE.fine) +
+      circle(8, -9.5, 9.5, C.ochreBright, LINE.part) +
+      shape('M16.5 -9.5L26 -7.5L16.5 -3.5Z', C.seal, LINE.fine) +
+      dot(11, -12, 1.8),
   ),
 };
 
+// Keep HEAD imported cleanly if needed later (no unused-var warnings)
+void HEAD;
+
 // ── Motion ──────────────────────────────────────────────────────────────
-// [animation, keyframes, transform-origin]. Only what a sticker uses is
-// written into its file, and none of it runs when the visitor asks for less.
-// A group drawn around the joint it turns on says 'pivot'.
 
 export const MOTION = {
   blink: [
@@ -929,32 +889,32 @@ export const MOTION = {
   ],
   pulse: [
     '.8s ease-in-out infinite',
-    '0%,100%{transform:scale(1)}50%{transform:scale(1.22)}',
+    '0%,100%{transform:scale(1)}50%{transform:scale(1.2)}',
   ],
   breathe: [
     '2.2s ease-in-out infinite',
-    '0%,100%{transform:scale(.6)}50%{transform:scale(1.1)}',
+    '0%,100%{transform:scale(.65)}50%{transform:scale(1.08)}',
   ],
   spin: ['2.6s linear infinite', '100%{transform:rotate(360deg)}', 'pivot'],
   flicker: [
     '.6s ease-in-out infinite',
-    '0%,100%{opacity:1;transform:scale(1)}50%{opacity:.7;transform:scale(1.12)}',
+    '0%,100%{opacity:1;transform:scale(1)}50%{opacity:.7;transform:scale(1.1)}',
     '50% 100%',
   ],
   wave: [
     '.7s ease-in-out infinite',
-    '0%,100%{transform:rotate(-11deg)}50%{transform:rotate(6deg)}',
+    '0%,100%{transform:rotate(-10deg)}50%{transform:rotate(6deg)}',
     'pivot',
   ],
   clap: [
     '.7s ease-in-out infinite',
-    '0%,100%{transform:rotate(0)}50%{transform:rotate(-11deg)}',
+    '0%,100%{transform:rotate(0)}50%{transform:rotate(-10deg)}',
     'pivot',
   ],
   flash: ['.7s ease-in-out infinite', '0%,100%{opacity:0}40%,60%{opacity:1}'],
   pop: [
     '1.6s ease-in-out infinite',
-    '0%,60%,100%{transform:scale(1)}75%{transform:scale(1.12)}',
+    '0%,60%,100%{transform:scale(1)}75%{transform:scale(1.1)}',
     'pivot',
   ],
   quiver: [
@@ -968,11 +928,11 @@ export const MOTION = {
   ],
   pump: [
     '.7s ease-in-out infinite',
-    '0%,100%{transform:translateY(0)}50%{transform:translateY(-6px)}',
+    '0%,100%{transform:translateY(0)}50%{transform:translateY(-5px)}',
   ],
   wag: [
     '.5s ease-in-out infinite',
-    '0%,100%{transform:rotate(-9deg)}50%{transform:rotate(9deg)}',
+    '0%,100%{transform:rotate(-8deg)}50%{transform:rotate(8deg)}',
     'pivot',
   ],
   shrug: [
@@ -981,12 +941,12 @@ export const MOTION = {
   ],
   plead: [
     '.6s ease-in-out infinite',
-    '0%,100%{transform:translateY(0) rotate(0)}50%{transform:translateY(-3px) rotate(2deg)}',
+    '0%,100%{transform:translateY(0) rotate(0)}50%{transform:translateY(-2.5px) rotate(2deg)}',
     'pivot',
   ],
   jab: [
     '.45s ease-in-out infinite',
-    '0%,100%{transform:translateY(0)}50%{transform:translateY(-4px)}',
+    '0%,100%{transform:translateY(0)}50%{transform:translateY(-3.5px)}',
   ],
   beat: [
     '.9s ease-in-out infinite',
@@ -995,24 +955,24 @@ export const MOTION = {
   ],
   puff: [
     '1.2s ease-out infinite',
-    '0%{opacity:0;transform:scale(.4)}30%{opacity:1}100%{opacity:0;transform:scale(1.15)}',
+    '0%{opacity:0;transform:scale(.4)}30%{opacity:1}100%{opacity:0;transform:scale(1.12)}',
   ],
   tap: [
     '.5s ease-in-out infinite',
-    '0%,100%{transform:translateY(0)}50%{transform:translateY(-2.5px)}',
+    '0%,100%{transform:translateY(0)}50%{transform:translateY(-2px)}',
   ],
   wiggle: [
     '.36s ease-in-out infinite',
-    '0%,100%{transform:rotate(-9deg)}50%{transform:rotate(9deg)}',
+    '0%,100%{transform:rotate(-8deg)}50%{transform:rotate(8deg)}',
     'pivot',
   ],
   chew: [
     '.5s ease-in-out infinite',
-    '0%,100%{transform:scaleY(1)}50%{transform:scaleY(1.9)}',
+    '0%,100%{transform:scaleY(1)}50%{transform:scaleY(1.8)}',
   ],
   munch: [
     '.35s ease-in-out infinite',
-    '0%,100%{transform:translateY(0)}50%{transform:translateY(3px)}',
+    '0%,100%{transform:translateY(0)}50%{transform:translateY(2.5px)}',
   ],
   streak: [
     '.5s linear infinite',
@@ -1020,7 +980,7 @@ export const MOTION = {
   ],
   scan: [
     '2.2s ease-in-out infinite',
-    '0%,100%{transform:rotate(-8deg)}50%{transform:rotate(8deg)}',
+    '0%,100%{transform:rotate(-7deg)}50%{transform:rotate(7deg)}',
     'pivot',
   ],
   ...Object.fromEntries(

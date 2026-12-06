@@ -5,6 +5,7 @@ import 'katex/dist/katex.min.css';
 import '../../styles/prose.css';
 import '../../styles/post.css';
 import BaseLayout from '../../layouts/BaseLayout.astro';
+import ArticleToc from '../../components/ArticleToc.astro';
 import ImageViewer from '../../components/ImageViewer.astro';
 import Icon from '../../components/Icon.astro';
 import { site } from '../../data/site';
@@ -105,38 +106,7 @@ const structuredArticle = {
           {post.data.tags.map((tag) => <a href={tagHref(tag)}>{tag}</a>)}
         </p>
       </header>
-      {
-        toc.length > 0 && (
-          <>
-            <aside class="toc-sidebar" data-pagefind-ignore>
-              <nav class="toc" aria-label="文章目录">
-                <p class="toc-title">目录</p>
-                <ol>
-                  {toc.map((heading) => (
-                    <li class:list={{ 'toc-nested': heading.depth === 3 }}>
-                      <a href={`#${heading.slug}`} data-toc-link>
-                        {heading.text}
-                      </a>
-                    </li>
-                  ))}
-                </ol>
-              </nav>
-            </aside>
-            <details class="mobile-toc" data-pagefind-ignore>
-              <summary>目录</summary>
-              <ol>
-                {toc.map((heading) => (
-                  <li class:list={{ 'toc-nested': heading.depth === 3 }}>
-                    <a href={`#${heading.slug}`} data-toc-link>
-                      {heading.text}
-                    </a>
-                  </li>
-                ))}
-              </ol>
-            </details>
-          </>
-        )
-      }
+      {toc.length > 0 && <ArticleToc headings={toc} />}
       <div class="prose"><Content /></div>
     </article>
     <footer class="post-footer" data-pagefind-ignore>

@@ -4,6 +4,9 @@ import './math';
 import { openViewer } from './image-viewer';
 import { livePlayer } from './live-player';
 
+if (document.querySelector('.prose .render-block[data-source]'))
+  void import('./render-blocks');
+
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 
 function largestSource(image: HTMLImageElement): string {
