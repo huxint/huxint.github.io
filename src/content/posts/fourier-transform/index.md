@@ -556,7 +556,7 @@ $$
 
 因为复数相乘等于角度相加，$\omega^2$ 就是第二个点，$\omega^k$ 是第 $k$ 个点，转到 $\omega^n$ 时刚好绕满一圈回到 $1$。下图是 $n=8$ 时的分布：
 
-```render svg title="$n=8$：圆上均匀排开的八个点，相邻两个隔 $45°$。虚线和实心的点，讲 FFT 时要用"
+```render html title="$n=8$：圆上均匀排开的八个点，相邻两个隔 $45°$。虚线和实心的点，讲 FFT 时要用"
 <svg viewBox="0 0 360 296" width="360" xmlns="http://www.w3.org/2000/svg">
   <g fill="none" stroke="var(--rule-strong)" stroke-width="1.5">
     <circle cx="180" cy="148" r="96" />

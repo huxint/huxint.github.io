@@ -9,17 +9,24 @@
 import 'katex/contrib/copy-tex';
 
 const proseBlocks = [...document.querySelectorAll<HTMLElement>('.prose')];
-const displayMath = [
+const displayEntries = [
   ...document.querySelectorAll<HTMLElement>('.prose .katex-display'),
-];
-const inlineMath = [
+].map((math) => {
+  const katex = math.querySelector<HTMLElement>(':scope > .katex')!;
+  const body = math.querySelector<HTMLElement>('.math-body');
+  const html = body?.parentElement ?? null;
+  const tag = html?.querySelector<HTMLElement>(':scope > .tag') ?? null;
+  return { math, target: body ?? katex, html, tag };
+});
+const inlineEntries = [
   ...document.querySelectorAll<HTMLElement>('.prose .math-inline'),
-];
-let mathFrame = 0;
+].map((math) => ({
+  math,
+  katex: math.querySelector<HTMLElement>(':scope > .katex')!,
+  container: null as HTMLElement | null,
+}));
 
-function resetMathZoom(katex: HTMLElement): void {
-  katex.style.removeProperty('--math-zoom');
-}
+let mathFrame = 0;
 
 function zoomToFit(katex: HTMLElement, availableWidth: number): void {
   // Font metrics change in steps at smaller zoom levels, so remeasure each reduction.
@@ -38,43 +45,61 @@ function zoomToFit(katex: HTMLElement, availableWidth: number): void {
 }
 
 function fitMath(): void {
-  for (const math of displayMath) {
-    const katex = math.querySelector<HTMLElement>(':scope > .katex')!;
-    const body = math.querySelector<HTMLElement>('.math-body');
-    resetMathZoom(body ?? katex);
-    if (body) {
-      const html = body.parentElement!;
-      const tag = html.querySelector<HTMLElement>(':scope > .tag')!;
+  // Phase 1: reset only formulas that were previously scaled or promoted.
+  for (const { target } of displayEntries) {
+    if (target.style.getPropertyValue('--math-zoom'))
+      target.style.removeProperty('--math-zoom');
+  }
+  for (const { math, katex } of inlineEntries) {
+    if (math.classList.contains('math-inline-block'))
+      math.classList.remove('math-inline-block');
+    if (katex.style.getPropertyValue('--math-zoom'))
+      katex.style.removeProperty('--math-zoom');
+  }
+
+  // Phase 2: read all dimensions in a single layout pass.
+  const displayOverflow: { target: HTMLElement; available: number }[] = [];
+  for (const { math, target, html, tag } of displayEntries) {
+    let available: number;
+    if (html && tag) {
       const gap = parseFloat(getComputedStyle(html).columnGap);
-      zoomToFit(
-        body,
-        html.clientWidth - tag.getBoundingClientRect().width - gap,
-      );
-      continue;
+      available = html.clientWidth - tag.getBoundingClientRect().width - gap;
+    } else {
+      const style = getComputedStyle(math);
+      available =
+        math.clientWidth -
+        parseFloat(style.paddingLeft) -
+        parseFloat(style.paddingRight);
     }
-    const style = getComputedStyle(math);
-    const availableWidth =
-      math.clientWidth -
-      parseFloat(style.paddingLeft) -
-      parseFloat(style.paddingRight);
-    zoomToFit(katex, availableWidth);
+    const width = Math.max(
+      target.scrollWidth,
+      target.getBoundingClientRect().width,
+    );
+    if (width > available + 0.5) displayOverflow.push({ target, available });
   }
 
-  for (const math of inlineMath) {
-    const katex = math.querySelector<HTMLElement>(':scope > .katex')!;
-    math.classList.remove('math-inline-block');
-    resetMathZoom(katex);
+  const inlineOverflow: { math: HTMLElement; katex: HTMLElement }[] = [];
+  for (const entry of inlineEntries) {
+    if (!entry.container) {
+      let container = entry.math.parentElement!;
+      while (getComputedStyle(container).display === 'inline')
+        container = container.parentElement!;
+      entry.container = container;
+    }
+    if (
+      entry.katex.getBoundingClientRect().width >
+      entry.container.clientWidth + 0.5
+    )
+      inlineOverflow.push({ math: entry.math, katex: entry.katex });
+  }
 
-    let container = math.parentElement!;
-    while (getComputedStyle(container).display === 'inline')
-      container = container.parentElement!;
-    const availableWidth = container.clientWidth;
-    const naturalWidth = katex.getBoundingClientRect().width;
-    if (naturalWidth <= availableWidth + 0.5) continue;
-
+  // Phase 3: apply zoom only to formulas that actually overflow.
+  for (const { target, available } of displayOverflow)
+    zoomToFit(target, available);
+  for (const { math } of inlineOverflow)
     math.classList.add('math-inline-block');
+  for (const { math, katex } of inlineOverflow)
     zoomToFit(katex, math.clientWidth);
-  }
 
   mathFrame = 0;
 }
@@ -84,9 +109,9 @@ function scheduleMathFit(): void {
   mathFrame = requestAnimationFrame(fitMath);
 }
 
-if (displayMath.length || inlineMath.length) {
+if (displayEntries.length || inlineEntries.length) {
   scheduleMathFit();
-  document.fonts.ready.then(scheduleMathFit);
+  void document.fonts.ready.then(scheduleMathFit);
   window.addEventListener('resize', scheduleMathFit, { passive: true });
   window.addEventListener('pageshow', scheduleMathFit);
 

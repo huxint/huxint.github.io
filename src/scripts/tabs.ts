@@ -14,7 +14,8 @@ function tabsOf(group: HTMLElement): HTMLButtonElement[] {
   ];
 }
 
-function select(group: HTMLElement, chosen: HTMLButtonElement): void {
+function select(group: HTMLElement, chosen: HTMLButtonElement): boolean {
+  if (chosen.getAttribute('aria-selected') === 'true') return false;
   for (const tab of tabsOf(group)) {
     const selected = tab === chosen;
     tab.setAttribute('aria-selected', String(selected));
@@ -22,18 +23,20 @@ function select(group: HTMLElement, chosen: HTMLButtonElement): void {
     document.getElementById(tab.getAttribute('aria-controls')!)!.hidden =
       !selected;
   }
+  return true;
 }
 
 function label(tab: HTMLElement): string {
   return tab.textContent!.trim();
 }
 
-function choose(name: string, origin?: HTMLElement): void {
+function choose(name: string, origin?: HTMLElement, notify = true): boolean {
   // Keep the clicked tab where it is while groups above it change height.
   const top = origin?.getBoundingClientRect().top;
+  let changed = false;
   for (const group of groups) {
     const match = tabsOf(group).find((tab) => label(tab) === name);
-    if (match) select(group, match);
+    if (match && select(group, match)) changed = true;
   }
   if (origin && top !== undefined)
     scrollBy({
@@ -41,7 +44,8 @@ function choose(name: string, origin?: HTMLElement): void {
       behavior: 'instant',
     });
   // Formulas and diagrams inside a panel were measured while it was hidden.
-  dispatchEvent(new Event('resize'));
+  if (notify && changed) dispatchEvent(new Event('resize'));
+  return changed;
 }
 
 function remembered(): string[] {
@@ -98,4 +102,10 @@ for (const group of groups) {
 }
 
 // Oldest first, so the most recent choice wins where two apply to one group.
-if (groups.length) for (const name of remembered().reverse()) choose(name);
+if (groups.length) {
+  let restored = false;
+  for (const name of remembered().reverse()) {
+    if (choose(name, undefined, false)) restored = true;
+  }
+  if (restored) dispatchEvent(new Event('resize'));
+}

@@ -1,3 +1,5 @@
+import { bindGroupFilter } from './filter';
+
 const status = document.querySelector<HTMLElement>('[data-sticker-status]')!;
 
 document
@@ -25,45 +27,16 @@ document
     });
   });
 
-// The filter matches a sticker's name, its caption, its :id: and its group.
-const filter = document.querySelector<HTMLInputElement>(
-  '[data-sticker-filter]',
-)!;
 const count = document.querySelector<HTMLElement>('[data-sticker-count]')!;
-const empty = document.querySelector<HTMLElement>('[data-sticker-empty]')!;
 const total = count.textContent!;
-const normalize = (value: string) =>
-  value.normalize('NFKC').toLocaleLowerCase('zh-CN').trim();
-const sections = [
-  ...document.querySelectorAll<HTMLElement>('[data-sticker-group]'),
-].map((section) => ({
-  section,
-  items: [...section.querySelectorAll<HTMLElement>('[data-sticker-item]')].map(
-    (element) => ({ element, text: normalize(element.dataset.stickerSearch!) }),
-  ),
-}));
-
-function applyFilter(): void {
-  const query = normalize(filter.value).replaceAll(':', '');
-  let shown = 0;
-  for (const { section, items } of sections) {
-    let visible = 0;
-    for (const item of items) {
-      item.element.hidden = !item.text.includes(query);
-      if (!item.element.hidden) visible += 1;
-    }
-    section.hidden = visible === 0;
-    shown += visible;
-  }
-  empty.hidden = shown > 0;
-  count.textContent = query ? `找到 ${shown} 个。` : total;
-}
-
-filter.addEventListener('input', applyFilter);
-filter.addEventListener('keydown', (event) => {
-  if (event.key !== 'Escape' || !filter.value) return;
-  filter.value = '';
-  applyFilter();
+bindGroupFilter({
+  input: document.querySelector<HTMLInputElement>('[data-sticker-filter]')!,
+  groups: [...document.querySelectorAll<HTMLElement>('[data-sticker-group]')],
+  itemSelector: '[data-sticker-item]',
+  searchKey: 'stickerSearch',
+  empty: document.querySelector<HTMLElement>('[data-sticker-empty]')!,
+  cleanQuery: (query) => query.replaceAll(':', ''),
+  onUpdate(query, shown) {
+    count.textContent = query ? `找到 ${shown} 个。` : total;
+  },
 });
-// A reload can bring the old query back with the page.
-applyFilter();

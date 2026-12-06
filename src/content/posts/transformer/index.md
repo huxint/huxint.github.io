@@ -832,7 +832,7 @@ $pos$ 是从 0 开始的位置下标，$d_{\text{model}}$ 是向量维数，$i$ 
 
 论文做的是机器翻译。人工翻译通常是先把原文通读一遍，再一边写译文一边回头对照原文。Transformer 的结构正好分成对应的编码器和解码器两半：
 
-```render svg title="每个小方阵：行是谁在读，列是被读的，涂色的格子能读"
+```render html title="每个小方阵：行是谁在读，列是被读的，涂色的格子能读"
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 380 404" width="380" role="img" aria-label="编码器读整句原文；解码器先读自己写过的前缀，再用交叉注意力读编码器的输出">
 <style>
   text { fill: var(--text); font-size: 14px; dominant-baseline: central; }

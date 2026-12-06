@@ -119,14 +119,8 @@ Between groups.
 
 ![Second figure](./figure.png)
 
-```mermaid
-flowchart LR
-    accTitle: Fixture flow
-    A[Start] --> B[End]
-```
-
-```render svg title="Fixture SVG"
-<svg viewBox="0 0 200 100" xmlns="http://www.w3.org/2000/svg">
+```render html title="Fixture SVG"
+<svg viewBox="0 0 200 100" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Fixture SVG">
   <circle cx="100" cy="50" r="40" fill="currentColor" />
 </svg>
 ```

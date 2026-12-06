@@ -1,4 +1,4 @@
-import './article-enhancements';
+import './footnotes';
 import './tabs';
 import './math';
 import { openViewer } from './image-viewer';

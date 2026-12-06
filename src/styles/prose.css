@@ -9,16 +9,6 @@
   --annotation-caution: #a0524c;
   --diff-add: #3f805c;
   --diff-del: #a35550;
-  --mermaid-node-fill: color-mix(in srgb, var(--accent-soft) 78%, var(--bg));
-  --mermaid-node-stroke: color-mix(
-    in srgb,
-    var(--accent) 42%,
-    var(--rule-strong)
-  );
-  --mermaid-node-text: var(--text);
-  --mermaid-edge: color-mix(in srgb, var(--accent) 35%, var(--muted));
-  --mermaid-cluster: var(--bg-sunken);
-  --mermaid-label-bg: var(--bg);
   position: relative;
   min-width: 0;
   color: var(--text);
@@ -543,110 +533,9 @@
 .prose .image-trigger:hover img {
   transform: scale(1.012);
 }
-.prose .mermaid-figure {
-  margin: 2em 0;
-  border-block: 1px solid var(--rule);
-}
-.prose .mermaid-title {
-  margin: 0;
-  padding-top: 12px;
-  font-size: var(--text-xs);
-  text-align: left;
-}
-.prose .mermaid-canvas {
-  display: grid;
-  min-height: 100px;
-  place-items: center;
-  padding: 24px 12px;
-  overflow-x: auto;
-  overscroll-behavior-inline: contain;
-  scrollbar-width: thin;
-}
-.prose .mermaid-canvas svg {
-  display: block;
-  width: auto;
-  max-width: 100%;
-  height: auto;
-  margin: 0 auto;
-  font-family: var(--font-sans) !important;
-}
-.prose .mermaid-canvas .node :is(rect, polygon, circle, ellipse) {
-  fill: var(--mermaid-node-fill) !important;
-  stroke: var(--mermaid-node-stroke) !important;
-  stroke-width: 1.1px !important;
-  filter: none !important;
-}
-.prose .mermaid-canvas .node {
-  filter: none !important;
-}
-.prose .mermaid-canvas .node rect {
-  rx: 5px;
-  ry: 5px;
-}
-.prose .mermaid-canvas :is(.nodeLabel, .label, .node text) {
-  color: var(--mermaid-node-text) !important;
-  fill: var(--mermaid-node-text) !important;
-}
-.prose .mermaid-canvas :is(.edgePath path, .flowchart-link) {
-  stroke: var(--mermaid-edge) !important;
-  stroke-width: 1.25px !important;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-.prose .mermaid-canvas marker path {
-  fill: var(--mermaid-edge) !important;
-  stroke: var(--mermaid-edge) !important;
-}
-.prose .mermaid-canvas .cluster rect {
-  fill: var(--mermaid-cluster) !important;
-  stroke: var(--rule-strong) !important;
-  stroke-width: 1px !important;
-}
-.prose .mermaid-canvas :is(.edgeLabel, .edgeLabel rect, .edgeLabel p) {
-  background: var(--mermaid-label-bg) !important;
-  fill: var(--mermaid-label-bg) !important;
-  color: var(--text) !important;
-}
-.prose .mermaid-source {
-  margin: 0;
-  padding: 16px 0;
-  overflow-x: auto;
-  color: var(--muted);
-  font-family: var(--font-mono);
-  font-size: var(--text-xs);
-  line-height: var(--leading-ui);
-  white-space: pre;
-}
-.js .prose .mermaid-source {
-  display: none;
-}
-.prose .mermaid-figure.has-error .mermaid-source {
-  display: block;
-}
-:root:not(.js) .prose .mermaid-canvas {
-  display: none;
-}
-.prose .mermaid-figure.is-rendering:not(.is-rendered) .mermaid-canvas::before {
-  content: '正在绘制图表…';
-  color: var(--muted);
-  font-size: var(--text-sm);
-}
-.prose .mermaid-error {
-  margin: 0;
-  padding: 12px 0;
-  color: var(--annotation-caution);
-  font-size: var(--text-sm);
-}
-
 /* Source-driven figures sit directly on the page, without preview chrome. */
 .prose .render-block {
   margin: 2em 0;
-}
-.prose .render-canvas > svg {
-  display: block;
-  max-width: 100%;
-  height: auto;
-  margin-inline: auto;
 }
 /* The frame pads itself above and below so focus rings are not cut off there. */
 .prose .render-canvas > iframe {
@@ -808,9 +697,6 @@
   .prose blockquote {
     padding-left: 0.9em;
   }
-  .prose .mermaid-canvas {
-    padding: 20px 0;
-  }
 }
 @media print {
   .prose {
@@ -825,7 +711,6 @@
     overflow: visible;
   }
   .prose .katex-display,
-  .prose .mermaid-figure,
   .prose .render-block {
     break-inside: avoid;
   }
@@ -835,12 +720,8 @@
     zoom: 1 !important;
   }
   .prose .expressive-code .copy,
-  .prose .mermaid-title,
   .footnote-popover {
     display: none;
-  }
-  .prose .mermaid-source {
-    display: none !important;
   }
   /* On paper every tab is laid out, each under its own label. */
   .prose .tabs-list {

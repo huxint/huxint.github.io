@@ -67,6 +67,14 @@ const CALLOUT_SYMBOLS = {
   },
 };
 
+function h(tagName, properties = {}, children = []) {
+  return { type: 'element', tagName, properties, children };
+}
+
+function textNode(value) {
+  return { type: 'text', value };
+}
+
 function classesOf(node) {
   return node.properties?.className ?? [];
 }
@@ -82,75 +90,42 @@ function textContent(node) {
 
 function calloutTitle(callout, title, fold) {
   const symbol = CALLOUT_SYMBOLS[callout.type];
-  return {
-    type: 'element',
-    tagName: fold ? 'summary' : 'p',
-    properties: { className: ['callout-title'] },
-    children: [
+  return h(fold ? 'summary' : 'p', { className: ['callout-title'] }, [
+    h(
+      'svg',
       {
-        type: 'element',
-        tagName: 'svg',
-        properties: {
-          className: ['callout-symbol'],
-          width: 16,
-          height: 16,
-          viewBox: '0 0 20 20',
-          fill: 'none',
-          stroke: 'currentColor',
-          strokeWidth: 1.3,
-          strokeLinecap: 'round',
-          strokeLinejoin: 'round',
-          'aria-hidden': 'true',
-        },
-        children: [
-          {
-            type: 'element',
-            tagName: 'path',
-            properties: { d: symbol.outline },
-            children: [],
-          },
-          {
-            type: 'element',
-            tagName: 'path',
-            properties: { d: symbol.detail, strokeWidth: 1.9 },
-            children: [],
-          },
-          ...(symbol.dot
-            ? [
-                {
-                  type: 'element',
-                  tagName: 'circle',
-                  properties: {
-                    cx: symbol.dot[0],
-                    cy: symbol.dot[1],
-                    r: 1,
-                    fill: 'currentColor',
-                    stroke: 'none',
-                  },
-                  children: [],
-                },
-              ]
-            : []),
-        ],
+        className: ['callout-symbol'],
+        width: 16,
+        height: 16,
+        viewBox: '0 0 20 20',
+        fill: 'none',
+        stroke: 'currentColor',
+        strokeWidth: 1.3,
+        strokeLinecap: 'round',
+        strokeLinejoin: 'round',
+        'aria-hidden': 'true',
       },
-      {
-        type: 'element',
-        tagName: 'span',
-        properties: {},
-        children: [{ type: 'text', value: callout.label }],
-      },
-      ...(title.length
-        ? [
-            {
-              type: 'element',
-              tagName: 'span',
-              properties: { className: ['callout-name'] },
-              children: title,
-            },
-          ]
-        : []),
-    ],
-  };
+      [
+        h('path', { d: symbol.outline }),
+        h('path', { d: symbol.detail, strokeWidth: 1.9 }),
+        ...(symbol.dot
+          ? [
+              h('circle', {
+                cx: symbol.dot[0],
+                cy: symbol.dot[1],
+                r: 1,
+                fill: 'currentColor',
+                stroke: 'none',
+              }),
+            ]
+          : []),
+      ],
+    ),
+    h('span', {}, [textNode(callout.label)]),
+    ...(title.length
+      ? [h('span', { className: ['callout-name'] }, title)]
+      : []),
+  ]);
 }
 
 // Reads `[!TYPE]`, an optional - or + to fold, and an optional title on the
@@ -177,8 +152,7 @@ function takeMarker(node) {
       title.push(first.children.shift());
       continue;
     }
-    if (line > 0)
-      title.push({ type: 'text', value: child.value.slice(0, line) });
+    if (line > 0) title.push(textNode(child.value.slice(0, line)));
     child.value = child.value.slice(line + 1);
     if (!child.value) first.children.shift();
     break;
@@ -221,25 +195,18 @@ function groupTabs(parent, state) {
       const { title } = takeMarker(quote);
       groupTabs(quote, state);
       return {
-        label: title.length
-          ? title
-          : [{ type: 'text', value: `选项 ${index + 1}` }],
+        label: title.length ? title : [textNode(`选项 ${index + 1}`)],
         children: quote.children,
       };
     });
-    return {
-      type: 'element',
-      tagName: 'div',
-      properties: { className: ['tabs'] },
-      children: [
-        {
-          type: 'element',
-          tagName: 'div',
-          properties: { className: ['tabs-list'], role: 'tablist' },
-          children: tabs.map((tab, index) => ({
-            type: 'element',
-            tagName: 'button',
-            properties: {
+    return h('div', { className: ['tabs'] }, [
+      h(
+        'div',
+        { className: ['tabs-list'], role: 'tablist' },
+        tabs.map((tab, index) =>
+          h(
+            'button',
+            {
               type: 'button',
               role: 'tab',
               id: `${id}-tab-${index + 1}`,
@@ -247,23 +214,24 @@ function groupTabs(parent, state) {
               ariaSelected: String(index === 0),
               tabIndex: index === 0 ? 0 : -1,
             },
-            children: tab.label,
-          })),
-        },
-        ...tabs.map((tab, index) => ({
-          type: 'element',
-          tagName: 'div',
-          properties: {
+            tab.label,
+          ),
+        ),
+      ),
+      ...tabs.map((tab, index) =>
+        h(
+          'div',
+          {
             className: ['tabs-panel'],
             role: 'tabpanel',
             id: `${id}-panel-${index + 1}`,
             ariaLabelledBy: `${id}-tab-${index + 1}`,
             hidden: index !== 0,
           },
-          children: tab.children,
-        })),
-      ],
-    };
+          tab.children,
+        ),
+      ),
+    ]);
   });
 }
 
@@ -279,46 +247,6 @@ function transformCallout(node) {
   node.children.unshift(
     calloutTitle(callout, marker.title, Boolean(marker.fold)),
   );
-}
-
-function mermaidFigure(source) {
-  const label = source.match(/^\s*accTitle:\s*(.+)$/m)?.[1] ?? '图示';
-  return {
-    type: 'element',
-    tagName: 'figure',
-    properties: { className: ['mermaid-figure'] },
-    children: [
-      {
-        type: 'element',
-        tagName: 'figcaption',
-        properties: { className: ['mermaid-title'] },
-        children: [{ type: 'text', value: label }],
-      },
-      {
-        type: 'element',
-        tagName: 'div',
-        properties: {
-          className: ['mermaid-canvas'],
-          role: 'img',
-          ariaLabel: label,
-        },
-        children: [],
-      },
-      {
-        type: 'element',
-        tagName: 'div',
-        properties: { className: ['mermaid-source'] },
-        children: [
-          {
-            type: 'element',
-            tagName: 'code',
-            properties: { className: ['language-mermaid'] },
-            children: [{ type: 'text', value: source.replace(/\n$/, '') }],
-          },
-        ],
-      },
-    ],
-  };
 }
 
 export function rehypeArticle() {
@@ -337,10 +265,9 @@ export function rehypeArticle() {
       ) {
         addClasses(node, ['footnote-backref']);
         node.children = [
-          {
-            type: 'element',
-            tagName: 'svg',
-            properties: {
+          h(
+            'svg',
+            {
               width: 15,
               height: 15,
               viewBox: '0 0 24 24',
@@ -351,15 +278,8 @@ export function rehypeArticle() {
               strokeLinejoin: 'round',
               'aria-hidden': 'true',
             },
-            children: [
-              {
-                type: 'element',
-                tagName: 'path',
-                properties: { d: 'm9 6-5 5 5 5M4 11h10a6 6 0 0 1 6 6v2' },
-                children: [],
-              },
-            ],
-          },
+            [h('path', { d: 'm9 6-5 5 5 5M4 11h10a6 6 0 0 1 6 6v2' })],
+          ),
           ...node.children.filter((child) => child.type !== 'text'),
         ];
       }
@@ -385,39 +305,33 @@ export function rehypeArticle() {
         if (tag) {
           addClasses(node, ['math-numbered']);
           html.children = [
-            {
-              type: 'element',
-              tagName: 'span',
-              properties: { className: ['math-body'] },
-              children: html.children.filter((child) => child !== tag),
-            },
+            h(
+              'span',
+              { className: ['math-body'] },
+              html.children.filter((child) => child !== tag),
+            ),
             tag,
           ];
         }
       }
 
       if (node.tagName === 'table') {
-        parent.children[index] = {
-          type: 'element',
-          tagName: 'div',
-          properties: {
+        parent.children[index] = h(
+          'div',
+          {
             className: ['table-scroll'],
             role: 'region',
             'aria-label': '表格',
             tabIndex: 0,
           },
-          children: [node],
-        };
+          [node],
+        );
       }
 
       if (node.tagName === 'pre') {
         const code = node.children.find(
           (child) => child.type === 'element' && child.tagName === 'code',
         );
-        if (code && classesOf(code).includes('language-mermaid')) {
-          parent.children[index] = mermaidFigure(textContent(code));
-          return;
-        }
         if (code && classesOf(code).includes('language-render')) {
           parent.children[index] = renderBlock(
             textContent(code),
@@ -432,12 +346,9 @@ export function rehypeArticle() {
         classesOf(node).includes('katex') &&
         !classesOf(parent).includes('katex-display')
       ) {
-        parent.children[index] = {
-          type: 'element',
-          tagName: 'span',
-          properties: { className: ['math-inline'] },
-          children: [node],
-        };
+        parent.children[index] = h('span', { className: ['math-inline'] }, [
+          node,
+        ]);
         return;
       }
 
@@ -459,12 +370,7 @@ export function rehypeArticle() {
       node.properties = { className: ['article-image'] };
 
       if (caption) {
-        node.children.push({
-          type: 'element',
-          tagName: 'figcaption',
-          properties: {},
-          children: [{ type: 'text', value: String(caption) }],
-        });
+        node.children.push(h('figcaption', {}, [textNode(String(caption))]));
       }
     });
   };

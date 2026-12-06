@@ -291,25 +291,15 @@ Diff 代码块会合并重复的上下文，并在行内标出真正变动的部
 + }
 ```
 
-## Mermaid 图表
-
-```mermaid
-flowchart LR
-    accTitle: Markdown 渲染流程
-    A["Markdown"] --> B["渲染器"]
-    B --> C["HTML"]
-    B --> D["文章样式"]
-```
-
 ## 直接写在正文里的图
 
-使用 `render 类型` 标记绘图块：`render svg`、`render excalidraw` 直接绘图，`render html` 可以写 HTML、CSS 和 JavaScript。图形就在正文里，背景透明，不需要为每幅图另存一个资源文件。`title` 是可选的图注。
+使用 `render html` 标记绘图块，里面可以直接写 SVG、HTML、CSS 和 JavaScript。图形就在正文里，背景透明，不需要为每幅图另存一个资源文件。`title` 是可选的图注。
 
 ### SVG
 
 SVG 可以使用 `currentColor` 和文章的 CSS 变量，随主题一起变化。
 
-```render svg title="输入经过变换得到输出"
+```render html title="输入经过变换得到输出"
 <svg viewBox="0 0 560 144" xmlns="http://www.w3.org/2000/svg">
   <g fill="none" stroke="var(--rule-strong)" stroke-width="1.5">
     <rect x="8" y="36" width="128" height="64" rx="8" />
@@ -421,29 +411,9 @@ SVG 可以使用 `currentColor` 和文章的 CSS 变量，随主题一起变化�
 <p>这是一段用于讲解的 HTML。</p>
 ```
 
-### Excalidraw
-
-将 `.excalidraw` 文件里的 JSON 直接粘贴进代码块即可，也可以像下面这样手写场景。
-
-```render excalidraw title="Excalidraw 手绘图直接来自文章源码"
-{
-  "type": "excalidraw",
-  "version": 2,
-  "elements": [
-    { "id": "source", "type": "rectangle", "x": 0, "y": 0, "width": 160, "height": 80, "strokeColor": "#1e1e1e", "backgroundColor": "#e7f5ff", "fillStyle": "hachure", "roughness": 1, "seed": 10 },
-    { "id": "arrow", "type": "arrow", "x": 178, "y": 40, "width": 90, "height": 0, "points": [[0, 0], [90, 0]], "endArrowhead": "arrow", "strokeColor": "#1e1e1e", "seed": 20 },
-    { "id": "result", "type": "ellipse", "x": 290, "y": 0, "width": 160, "height": 80, "strokeColor": "#1e1e1e", "backgroundColor": "#fff3bf", "fillStyle": "hachure", "roughness": 1, "seed": 30 },
-    { "id": "source-label", "type": "text", "x": 30, "y": 28, "width": 100, "height": 25, "text": "Markdown", "fontSize": 20, "fontFamily": 2, "textAlign": "center", "strokeColor": "#1e1e1e" },
-    { "id": "result-label", "type": "text", "x": 320, "y": 28, "width": 100, "height": 25, "text": "Drawing", "fontSize": 20, "fontFamily": 2, "textAlign": "center", "strokeColor": "#1e1e1e" }
-  ],
-  "appState": { "viewBackgroundColor": "#ffffff" },
-  "files": {}
-}
-```
-
 ## 图示跟文章放在一起
 
-技术图示优先直接写在上面的 `render svg`、`render html` 或 `mermaid` 围栏里。图形、样式和交互脚本都跟着文章保存，不再单独放图片、HTML、JS 或 CSS 附件；普通 `svg` / `html` 围栏仍表示展示源码。
+技术图示直接写在 `render html` 围栏里。图形、样式和交互脚本都跟着文章保存，不再单独放图片、HTML、JS 或 CSS 附件；普通 `svg` / `html` 围栏仍表示展示源码。
 
 生活照片和实况视频继续使用生活记录自己的媒体语法。
 

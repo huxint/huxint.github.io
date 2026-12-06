@@ -100,18 +100,27 @@ test('diff 合并重复上下文并标记真正改动的代码', async ({ page }
   ).toHaveText('2');
 });
 
-test('Mermaid 渲染图表并隐藏源码', async ({ page }) => {
-  const diagram = page.locator('.mermaid-figure');
-  await diagram.scrollIntoViewIfNeeded();
-  await expect(diagram.locator('svg')).toBeVisible({ timeout: 15000 });
-  await expect(diagram.locator('.node')).toHaveCount(2);
-  await expect(diagram.locator('.mermaid-source')).toBeHidden();
-});
-
-test('SVG 绘图块显示可访问的图示', async ({ page }) => {
-  const figure = page.locator('.render-block[data-renderer="svg"]');
+test('HTML 绘图块渲染 SVG 并跟随主题切换', async ({ page }) => {
+  const figure = page.locator('.render-block', { hasText: 'Fixture SVG' });
   await figure.scrollIntoViewIfNeeded();
-  await expect(figure.getByRole('img', { name: 'Fixture SVG' })).toBeVisible();
+  const frame = figure.frameLocator('iframe');
+  await expect(frame.getByRole('img', { name: 'Fixture SVG' })).toBeVisible();
+  await expect
+    .poll(() =>
+      figure
+        .locator('iframe')
+        .evaluate((el) => el.getBoundingClientRect().height),
+    )
+    .toBeGreaterThan(80);
+
+  const initialTheme = await page.locator('html').getAttribute('data-theme');
+  await expect(frame.locator('html')).toHaveAttribute(
+    'data-theme',
+    initialTheme!,
+  );
+  await page.locator('[data-theme-toggle]').click();
+  const nextTheme = initialTheme === 'dark' ? 'light' : 'dark';
+  await expect(frame.locator('html')).toHaveAttribute('data-theme', nextTheme);
 });
 
 test('文章图片在查看器里放大，可以切到下一张', async ({ page }) => {
@@ -245,19 +254,36 @@ test('脚注提供内容预览和返回正文的链接', async ({ page }) => {
   await expect(page).toHaveURL(/#user-content-fnref-fixture$/);
 });
 
-test('没有公式的 HTML 块不加载公式脚本', async ({ page }) => {
-  const frame = (title: string) =>
-    page.locator('.render-block', { hasText: title }).locator('iframe');
+test('没有公式的 HTML 块不加载公式样式，静态与动态公式按需处理', async ({
+  page,
+}) => {
+  const block = (title: string) =>
+    page.locator('.render-block', { hasText: title });
+
   // A regex replacement and a template literal use dollars of their own.
-  const plain = frame('Fixture plain frame');
-  await expect(plain.contentFrame().locator('#plain')).toHaveText(
+  const plain = block('Fixture plain frame');
+  await expect(plain).not.toHaveAttribute('data-math');
+  await expect(plain.frameLocator('iframe').locator('#plain')).toHaveText(
     'value key costs',
   );
-  const size = (target: typeof plain) =>
-    target.evaluate((element) => (element as HTMLIFrameElement).srcdoc.length);
-  expect(await size(frame('Fixture math frame'))).toBeGreaterThan(
-    (await size(plain)) + 200_000,
-  );
+  await expect(
+    plain.frameLocator('iframe').locator('link[rel="stylesheet"]'),
+  ).toHaveCount(0);
+
+  // Static-only math is pre-rendered at build time and needs only KaTeX CSS.
+  const staticMath = block('Fixture caption');
+  await expect(staticMath).toHaveAttribute('data-math', 'static');
+  await expect(
+    staticMath.frameLocator('iframe').locator('link[rel="stylesheet"]'),
+  ).toHaveCount(1);
+
+  // Dynamic math shares host KaTeX instead of inlining it into srcdoc.
+  const dynamicMath = block('Fixture math frame');
+  await expect(dynamicMath).toHaveAttribute('data-math', 'dynamic');
+  const srcdocLength = await dynamicMath
+    .locator('iframe')
+    .evaluate((element) => (element as HTMLIFrameElement).srcdoc.length);
+  expect(srcdocLength).toBeLessThan(20_000);
 });
 
 test('标题悬停时出现指向自己的链接', async ({ page }) => {
