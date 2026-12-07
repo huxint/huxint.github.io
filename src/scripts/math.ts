@@ -26,6 +26,25 @@ const inlineEntries = [
   container: null as HTMLElement | null,
 }));
 
+const BLOCK_TAGS = new Set([
+  'P',
+  'LI',
+  'TD',
+  'TH',
+  'DD',
+  'DT',
+  'BLOCKQUOTE',
+  'DIV',
+  'FIGCAPTION',
+  'H1',
+  'H2',
+  'H3',
+  'H4',
+  'H5',
+  'H6',
+  'SUMMARY',
+]);
+
 let mathFrame = 0;
 
 function zoomToFit(katex: HTMLElement, availableWidth: number): void {
@@ -59,17 +78,21 @@ function fitMath(): void {
 
   // Phase 2: read all dimensions in a single layout pass.
   const displayOverflow: { target: HTMLElement; available: number }[] = [];
+  let displayPadding: number | undefined;
+  let numberedGap: number | undefined;
   for (const { math, target, html, tag } of displayEntries) {
     let available: number;
     if (html && tag) {
-      const gap = parseFloat(getComputedStyle(html).columnGap);
-      available = html.clientWidth - tag.getBoundingClientRect().width - gap;
-    } else {
-      const style = getComputedStyle(math);
+      numberedGap ??= parseFloat(getComputedStyle(html).columnGap);
       available =
-        math.clientWidth -
-        parseFloat(style.paddingLeft) -
-        parseFloat(style.paddingRight);
+        html.clientWidth - tag.getBoundingClientRect().width - numberedGap;
+    } else {
+      if (displayPadding === undefined) {
+        const style = getComputedStyle(math);
+        displayPadding =
+          parseFloat(style.paddingLeft) + parseFloat(style.paddingRight);
+      }
+      available = math.clientWidth - displayPadding;
     }
     const width = Math.max(
       target.scrollWidth,
@@ -79,17 +102,23 @@ function fitMath(): void {
   }
 
   const inlineOverflow: { math: HTMLElement; katex: HTMLElement }[] = [];
+  const containerWidths = new Map<HTMLElement, number>();
   for (const entry of inlineEntries) {
     if (!entry.container) {
       let container = entry.math.parentElement!;
-      while (getComputedStyle(container).display === 'inline')
+      while (
+        !BLOCK_TAGS.has(container.tagName) &&
+        getComputedStyle(container).display === 'inline'
+      )
         container = container.parentElement!;
       entry.container = container;
     }
-    if (
-      entry.katex.getBoundingClientRect().width >
-      entry.container.clientWidth + 0.5
-    )
+    let containerWidth = containerWidths.get(entry.container);
+    if (containerWidth === undefined) {
+      containerWidth = entry.container.clientWidth;
+      containerWidths.set(entry.container, containerWidth);
+    }
+    if (entry.katex.getBoundingClientRect().width > containerWidth + 0.5)
       inlineOverflow.push({ math: entry.math, katex: entry.katex });
   }
 
@@ -110,8 +139,8 @@ function scheduleMathFit(): void {
 }
 
 if (displayEntries.length || inlineEntries.length) {
-  scheduleMathFit();
-  void document.fonts.ready.then(scheduleMathFit);
+  if (document.fonts.status === 'loaded') scheduleMathFit();
+  else void document.fonts.ready.then(scheduleMathFit);
   window.addEventListener('resize', scheduleMathFit, { passive: true });
   window.addEventListener('pageshow', scheduleMathFit);
 

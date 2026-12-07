@@ -315,8 +315,11 @@ if (figures.length > 0) {
     if (katexReady) {
       void katexReady.then((katex) => {
         if (!frame.isConnected) return;
-        renderMath(doc.body, doc, katex);
-        scheduleHeight();
+        const bodyText = doc.body.textContent ?? '';
+        if (bodyText.includes('$') || bodyText.includes('\\')) {
+          renderMath(doc.body, doc, katex);
+          scheduleHeight();
+        }
         // Scripts keep writing formulas as readers drag and click.
         const observer = new MutationObserver((records) => {
           for (const record of records) {
@@ -339,8 +342,10 @@ if (figures.length > 0) {
     }
   }
 
-  function renderFigure(figure: HTMLElement): void {
+  function renderFigure(figure: HTMLElement, onLoaded?: () => void): void {
     const target = figure.querySelector<HTMLElement>('.render-canvas')!;
+    const source = figure.dataset.source!;
+    delete figure.dataset.source;
     const math = figure.dataset.math;
     const katexReady = math === 'dynamic' ? loadKatex() : undefined;
     figure.classList.add('is-rendering');
@@ -348,12 +353,17 @@ if (figures.length > 0) {
       const frame = document.createElement('iframe');
       frame.title = target.getAttribute('aria-label')!;
       frame.height = '1';
-      frame.addEventListener('load', () => {
-        attachFrame(frame, katexReady);
-        figure.classList.remove('is-rendering');
-        figure.classList.add('is-rendered');
-      });
-      frame.srcdoc = frameDocument(figure.dataset.source!, Boolean(math));
+      frame.addEventListener(
+        'load',
+        () => {
+          attachFrame(frame, katexReady);
+          figure.classList.remove('is-rendering');
+          figure.classList.add('is-rendered');
+          onLoaded?.();
+        },
+        { once: true },
+      );
+      frame.srcdoc = frameDocument(source, Boolean(math));
       target.replaceChildren(frame);
       mounted.add(frame);
     } catch (error) {
@@ -364,6 +374,7 @@ if (figures.length > 0) {
       message.setAttribute('role', 'status');
       message.textContent = '图示暂时无法显示。';
       target.replaceChildren(message);
+      onLoaded?.();
     }
   }
 
@@ -377,34 +388,30 @@ if (figures.length > 0) {
     themeSnapshot = undefined;
   });
 
-  // Render figures near the viewport immediately, then drain remaining
-  // offscreen figures during idle slices so above-the-fold diagrams paint
-  // without contention while keeping full-page layout and printing complete.
+  // Render figures near the viewport immediately, then trickle remaining
+  // offscreen figures one at a time during idle slices so above-the-fold
+  // diagrams paint without contention and long pages never stampede iframes.
   const pending = new Set(figures);
   let idleScheduled = false;
 
-  const mount = (figure: HTMLElement): void => {
+  const mount = (figure: HTMLElement, onLoaded?: () => void): void => {
     if (!pending.delete(figure)) return;
     observer.unobserve(figure);
-    renderFigure(figure);
+    renderFigure(figure, onLoaded);
   };
 
   const scheduleIdle = (): void => {
     if (idleScheduled || pending.size === 0) return;
     idleScheduled = true;
-    const drain = (deadline?: IdleDeadline): void => {
+    const drain = (): void => {
       idleScheduled = false;
-      while (pending.size > 0) {
-        const next = pending.values().next().value!;
-        mount(next);
-        if (!deadline || deadline.didTimeout || deadline.timeRemaining() <= 8)
-          break;
-      }
-      scheduleIdle();
+      const next = pending.values().next().value;
+      if (!next) return;
+      mount(next, scheduleIdle);
     };
     if ('requestIdleCallback' in window)
-      requestIdleCallback(drain, { timeout: 150 });
-    else setTimeout(drain, 16);
+      requestIdleCallback(drain, { timeout: 600 });
+    else setTimeout(drain, 32);
   };
 
   const observer = new IntersectionObserver(

@@ -18,6 +18,25 @@ pluginFramesTexts.addLocale('zh', {
   copyButtonCopied: '已复制',
 });
 
+// Every browser that loads ES modules supports WOFF2; stripping legacy WOFF/TTF
+// fallbacks from KaTeX cuts 40 unused font files and shrinks katex.css.
+function katexWoff2Only() {
+  return {
+    name: 'katex-woff2-only',
+    enforce: 'pre',
+    transform(code, id) {
+      if (!id.endsWith('katex/dist/katex.min.css')) return;
+      return {
+        code: code.replace(
+          /,url\(fonts\/[^)]+\.(?:woff|ttf)\) format\("(?:woff|truetype)"\)/g,
+          '',
+        ),
+        map: null,
+      };
+    },
+  };
+}
+
 export default defineConfig({
   site: 'https://huxint.github.io',
   trailingSlash: 'always',
@@ -26,6 +45,7 @@ export default defineConfig({
     '/projects/orangutan/': '/projects/orangutan-agent/',
   },
   vite: {
+    plugins: [katexWoff2Only()],
     build: {
       // Astro can inline scripts before Vite resolves their dynamic-import preload markers.
       assetsInlineLimit: (filePath) =>

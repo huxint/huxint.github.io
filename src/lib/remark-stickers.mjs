@@ -43,7 +43,8 @@ function split(value) {
 
 function transformChildren(parent) {
   parent.children = parent.children.flatMap((child) => {
-    if (child.type === 'text') return split(child.value);
+    if (child.type === 'text')
+      return child.value.includes(':') ? split(child.value) : [child];
     if (child.children) transformChildren(child);
     return [child];
   });

@@ -14,10 +14,12 @@ export async function getPosts(): Promise<Post[]> {
   );
 }
 
+const DATE_FORMAT = new Intl.DateTimeFormat('sv-SE', {
+  timeZone: 'Asia/Shanghai',
+});
+
 export function formatDate(date: Date): string {
-  return date
-    .toLocaleDateString('sv-SE', { timeZone: 'Asia/Shanghai' })
-    .replaceAll('-', '.');
+  return DATE_FORMAT.format(date).replaceAll('-', '.');
 }
 
 export function shortDate(date: Date): string {

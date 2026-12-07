@@ -29,6 +29,14 @@ function canClose(nodes, index) {
 }
 
 function wrapInline(nodes) {
+  let hasDelimiter = false;
+  for (const node of nodes) {
+    if (node.type === 'text' && DELIMITERS.has(node.value)) {
+      hasDelimiter = true;
+      break;
+    }
+  }
+  if (!hasDelimiter) return nodes;
   const result = [];
   for (let index = 0; index < nodes.length; index += 1) {
     const node = nodes[index];
@@ -70,10 +78,17 @@ function transformChildren(parent) {
   if (!parent.children) return;
   const nodes = parent.children.flatMap((child) => {
     if (child.type === 'text') {
-      return child.value
+      const value = child.value;
+      if (
+        !value.includes('==') &&
+        !value.includes('++') &&
+        !value.includes('**')
+      )
+        return [child];
+      return value
         .split(/(==|\+\+|\*\*)/g)
         .filter(Boolean)
-        .map((value) => ({ type: 'text', value }));
+        .map((part) => ({ type: 'text', value: part }));
     }
     // GFM recognises bare URLs but includes trailing Chinese punctuation.
     // Explicit Markdown links keep the destination the author supplied.

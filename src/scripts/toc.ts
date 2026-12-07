@@ -96,6 +96,14 @@ export function initArticleToc(): void {
   const chapterIndexById = new Map(
     chapters.map((chapter, index) => [chapter.id, index]),
   );
+  const sidebarLinkById = new Map<string, HTMLAnchorElement>();
+  const entryById = new Map<string, TocEntry>();
+  for (const entry of entries) {
+    if (!entryById.has(entry.id)) entryById.set(entry.id, entry);
+    if (entry.inSidebar) sidebarLinkById.set(entry.id, entry.link);
+  }
+  const headingTops = new Float64Array(headings.length);
+  const sidebarMetrics = new Map<string, { y: number; h: number }>();
 
   if (fabRing) {
     fabRing.style.strokeDasharray = `${RING_CIRCUMFERENCE}`;
@@ -103,12 +111,24 @@ export function initArticleToc(): void {
   }
 
   let scrollInset = readScrollInset();
+  let articleTop = 0;
+  let articleHeight = 1;
+  let articleBottom = 1;
+  let mobileTocBottom = -1;
+  let footerTop = Infinity;
   let activeId: string | undefined;
   let activeSectionId: string | undefined;
   let pendingFrame = false;
   let layoutDirty = true;
   let headerPassed = false;
   let footerVisible = false;
+  let lastTelemetry = '';
+  let lastFabPct = '';
+  let lastSidebarScrolled: boolean | undefined;
+  let lastIndicatorId: string | undefined;
+  let lastTrailHeight = '';
+  const lastChapterFills = new Array<string>(chapters.length).fill('');
+  const lastSegmentStates = new Array<string>(chapters.length).fill('');
 
   function readScrollInset(): number {
     return parseFloat(
@@ -116,32 +136,66 @@ export function initArticleToc(): void {
     );
   }
 
+  function measureSidebarMetrics(): void {
+    sidebarMetrics.clear();
+    if (!list) return;
+    const listTop = list.getBoundingClientRect().top;
+    for (const [id, link] of sidebarLinkById) {
+      const rect = link.getBoundingClientRect();
+      if (rect.height) {
+        sidebarMetrics.set(id, {
+          y: rect.top - listTop,
+          h: Math.max(16, rect.height),
+        });
+      }
+    }
+    lastIndicatorId = undefined;
+  }
+
   function measureChapters(): void {
     layoutDirty = false;
-    if (!chapters.length) return;
     const articleRect = article!.getBoundingClientRect();
-    const articleBottom = articleRect.bottom + scrollY;
-    for (let i = 0; i < chapters.length; i++) {
-      const element = document.getElementById(chapters[i].id);
-      chapters[i].top = element
-        ? element.getBoundingClientRect().top + scrollY
-        : articleRect.top + scrollY;
+    articleTop = articleRect.top + scrollY;
+    articleHeight = articleRect.height;
+    articleBottom = articleRect.bottom + scrollY;
+
+    const topById = new Map<string, number>();
+    for (let i = 0; i < headings.length; i++) {
+      const top = headings[i].getBoundingClientRect().top + scrollY;
+      headingTops[i] = top;
+      topById.set(headings[i].id, top);
     }
-    let totalHeight = 0;
-    for (let i = 0; i < chapters.length; i++) {
-      const nextTop =
-        i + 1 < chapters.length ? chapters[i + 1].top : articleBottom;
-      chapters[i].bottom = Math.max(chapters[i].top + 120, nextTop);
-      totalHeight += chapters[i].bottom - chapters[i].top;
+
+    mobileTocBottom =
+      mobileToc && mobileToc.offsetParent !== null
+        ? mobileToc.getBoundingClientRect().bottom + scrollY
+        : -1;
+    footerTop = footer
+      ? footer.getBoundingClientRect().top + scrollY
+      : Infinity;
+
+    if (chapters.length) {
+      for (let i = 0; i < chapters.length; i++) {
+        chapters[i].top = topById.get(chapters[i].id) ?? articleTop;
+      }
+      let totalHeight = 0;
+      for (let i = 0; i < chapters.length; i++) {
+        const nextTop =
+          i + 1 < chapters.length ? chapters[i + 1].top : articleBottom;
+        chapters[i].bottom = Math.max(chapters[i].top + 120, nextTop);
+        totalHeight += chapters[i].bottom - chapters[i].top;
+      }
+      for (const chapter of chapters) {
+        if (!chapter.segment) continue;
+        const weight = Math.max(
+          0.04,
+          (chapter.bottom - chapter.top) / Math.max(1, totalHeight),
+        );
+        chapter.segment.style.flexGrow = weight.toFixed(4);
+      }
     }
-    for (const chapter of chapters) {
-      if (!chapter.segment) continue;
-      const weight = Math.max(
-        0.04,
-        (chapter.bottom - chapter.top) / Math.max(1, totalHeight),
-      );
-      chapter.segment.style.flexGrow = weight.toFixed(4);
-    }
+
+    measureSidebarMetrics();
   }
 
   function updateScrollFades(): void {
@@ -154,21 +208,24 @@ export function initArticleToc(): void {
   }
 
   function positionIndicator(
-    targetLink: HTMLAnchorElement | undefined,
+    targetId: string | undefined,
     chapterFraction: number,
   ): void {
-    if (!list || !indicator || !targetLink) return;
-    const listRect = list.getBoundingClientRect();
-    const linkRect = targetLink.getBoundingClientRect();
-    if (!linkRect.height) return;
-    const y = linkRect.top - listRect.top;
-    const h = Math.max(16, linkRect.height);
-    indicator.style.transform = `translateY(${y.toFixed(1)}px)`;
-    indicator.style.height = `${h.toFixed(1)}px`;
-    indicator.style.opacity = '1';
+    if (!indicator || !targetId) return;
+    const metrics = sidebarMetrics.get(targetId);
+    if (!metrics) return;
+    if (lastIndicatorId !== targetId) {
+      lastIndicatorId = targetId;
+      indicator.style.transform = `translateY(${metrics.y.toFixed(1)}px)`;
+      indicator.style.height = `${metrics.h.toFixed(1)}px`;
+      indicator.style.opacity = '1';
+    }
     if (track) {
-      const trailHeight = Math.max(0, y + h * chapterFraction);
-      track.style.height = `${trailHeight.toFixed(1)}px`;
+      const trailHeight = `${Math.max(0, metrics.y + metrics.h * chapterFraction).toFixed(1)}px`;
+      if (trailHeight !== lastTrailHeight) {
+        lastTrailHeight = trailHeight;
+        track.style.height = trailHeight;
+      }
     }
   }
 
@@ -207,7 +264,7 @@ export function initArticleToc(): void {
     if (currentId === activeId) return;
     activeId = currentId;
 
-    const matched = entries.find((entry) => entry.id === currentId);
+    const matched = currentId ? entryById.get(currentId) : undefined;
     const nextSectionId = matched?.sectionId ?? chapters[0]?.id;
     const sectionChanged = nextSectionId !== activeSectionId;
     activeSectionId = nextSectionId;
@@ -230,12 +287,13 @@ export function initArticleToc(): void {
     for (const group of chapterGroups) {
       const gid = group.dataset.tocGroup!;
       const idx = chapterIndexById.get(gid) ?? 0;
-      group.dataset.state =
+      const nextState =
         idx < activeSectionIdx
           ? 'read'
           : idx === activeSectionIdx
             ? 'active'
             : 'upcoming';
+      if (group.dataset.state !== nextState) group.dataset.state = nextState;
     }
 
     if (fabNum && fabTitle && currentId) {
@@ -249,7 +307,8 @@ export function initArticleToc(): void {
       if (sectionChanged && sidebar?.dataset.tocAutofold === 'true') {
         // Re-measure indicator once the CSS accordion transition finishes.
         window.setTimeout(() => {
-          positionIndicator(activeSidebarLink, 0.5);
+          measureSidebarMetrics();
+          positionIndicator(activeId, 0.5);
           keepActiveInView(activeSidebarLink);
           updateScrollFades();
         }, 230);
@@ -262,22 +321,26 @@ export function initArticleToc(): void {
   function updateReadingPosition(): void {
     if (layoutDirty) measureChapters();
 
-    const bounds = article!.getBoundingClientRect();
-    const distance = Math.max(1, bounds.height - innerHeight + scrollInset);
+    const y = scrollY;
+    const distance = Math.max(1, articleHeight - innerHeight + scrollInset);
     const fraction = Math.min(
       1,
-      Math.max(0, (scrollInset - bounds.top) / distance),
+      Math.max(0, (y - articleTop + scrollInset) / distance),
     );
     progress!.style.transform = `scaleX(${fraction})`;
 
     if (headings.length) {
+      const cursorY = y + scrollInset + 16;
+      const reachedEnd = articleBottom - y <= innerHeight;
       let currentId = headings[0].id;
-      for (const heading of headings) {
-        if (heading.getBoundingClientRect().top <= scrollInset + 16)
-          currentId = heading.id;
+      if (reachedEnd) {
+        currentId = headings.at(-1)!.id;
+      } else {
+        for (let i = 0; i < headings.length; i++) {
+          if (headingTops[i] <= cursorY) currentId = headings[i].id;
+          else break;
+        }
       }
-      // A short final section cannot always reach the top of the viewport.
-      if (bounds.bottom <= innerHeight) currentId = headings.at(-1)!.id;
       activateToc(currentId);
 
       const activeSectionIdx =
@@ -286,28 +349,37 @@ export function initArticleToc(): void {
           : 0;
       const pct = Math.round(fraction * 100);
       const numLabel = `${String(activeSectionIdx + 1).padStart(2, '0')}/${String(chapters.length).padStart(2, '0')} · ${pct}%`;
-      if (telemetry) telemetry.textContent = numLabel;
-      if (sheetTelemetry) sheetTelemetry.textContent = numLabel;
-      if (fabPct) fabPct.textContent = `${pct}%`;
+      if (numLabel !== lastTelemetry) {
+        lastTelemetry = numLabel;
+        if (telemetry) telemetry.textContent = numLabel;
+        if (sheetTelemetry) sheetTelemetry.textContent = numLabel;
+      }
+      const fabPctLabel = `${pct}%`;
+      if (fabPct && fabPctLabel !== lastFabPct) {
+        lastFabPct = fabPctLabel;
+        fabPct.textContent = fabPctLabel;
+      }
       if (fabRing) {
         fabRing.style.strokeDashoffset = `${(RING_CIRCUMFERENCE * (1 - fraction)).toFixed(2)}`;
       }
 
-      sidebar?.classList.toggle('is-scrolled', scrollY > 320);
-      if (mobileToc && fab && mobileToc.offsetParent !== null) {
-        headerPassed = mobileToc.getBoundingClientRect().bottom < scrollInset;
-        if (footer)
-          footerVisible = footer.getBoundingClientRect().top < innerHeight;
+      const isScrolled = y > 320;
+      if (sidebar && isScrolled !== lastSidebarScrolled) {
+        lastSidebarScrolled = isScrolled;
+        sidebar.classList.toggle('is-scrolled', isScrolled);
+      }
+      if (mobileTocBottom >= 0 && fab) {
+        headerPassed = y > mobileTocBottom - scrollInset;
+        footerVisible = y + innerHeight > footerTop;
         updateFabVisibility();
       }
 
       // Update proportional chapter minimap fills and live spine progress.
-      const cursorY = scrollY + scrollInset + 16;
       let activeChapterProgress = 0;
       for (let i = 0; i < chapters.length; i++) {
         const chapter = chapters[i];
         let fill = 0;
-        if (bounds.bottom <= innerHeight || i < activeSectionIdx) fill = 1;
+        if (reachedEnd || i < activeSectionIdx) fill = 1;
         else if (i === activeSectionIdx) {
           fill = Math.min(
             1,
@@ -318,22 +390,24 @@ export function initArticleToc(): void {
           );
           activeChapterProgress = fill;
         }
-        if (chapter.fill)
-          chapter.fill.style.transform = `scaleX(${fill.toFixed(3)})`;
-        if (chapter.segment) {
-          chapter.segment.dataset.state =
-            i < activeSectionIdx
-              ? 'read'
-              : i === activeSectionIdx
-                ? 'active'
-                : 'upcoming';
+        const fillValue = fill.toFixed(3);
+        if (chapter.fill && fillValue !== lastChapterFills[i]) {
+          lastChapterFills[i] = fillValue;
+          chapter.fill.style.transform = `scaleX(${fillValue})`;
+        }
+        const segState =
+          i < activeSectionIdx
+            ? 'read'
+            : i === activeSectionIdx
+              ? 'active'
+              : 'upcoming';
+        if (chapter.segment && segState !== lastSegmentStates[i]) {
+          lastSegmentStates[i] = segState;
+          chapter.segment.dataset.state = segState;
         }
       }
 
-      const activeSidebarLink = entries.find(
-        (entry) => entry.inSidebar && entry.id === activeId,
-      )?.link;
-      positionIndicator(activeSidebarLink, activeChapterProgress);
+      positionIndicator(activeId, activeChapterProgress);
     }
 
     pendingFrame = false;
@@ -416,10 +490,8 @@ export function initArticleToc(): void {
     toggleAll.setAttribute('aria-pressed', String(!expanded));
     toggleAll.textContent = expanded ? '展开全部' : '仅看当前';
     window.setTimeout(() => {
-      const activeSidebarLink = entries.find(
-        (entry) => entry.inSidebar && entry.id === activeId,
-      )?.link;
-      positionIndicator(activeSidebarLink, 0.5);
+      measureSidebarMetrics();
+      positionIndicator(activeId, 0.5);
       updateScrollFades();
     }, 230);
   });
@@ -462,6 +534,10 @@ export function initArticleToc(): void {
   scrollBox?.addEventListener('scroll', updateScrollFades, { passive: true });
   updateReadingPosition();
   updateScrollFades();
+  void document.fonts.ready.then(() => {
+    layoutDirty = true;
+    scheduleReadingPosition();
+  });
 
   window.addEventListener('scroll', scheduleReadingPosition, { passive: true });
   window.addEventListener('resize', () => {

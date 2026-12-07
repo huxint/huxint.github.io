@@ -54,16 +54,29 @@ import Icon from './Icon.astro';
 
 <script>
   const avatar = document.querySelector<HTMLElement>('[data-gorilla]')!;
+  let started = false;
+  const start = async () => {
+    if (started) return;
+    started = true;
+    visibility.disconnect();
+    try {
+      const { mountGorilla } = await import('../scripts/gorilla-scene');
+      mountGorilla(avatar);
+    } catch {
+      avatar.dataset.state = 'fallback';
+    }
+  };
+  // Keep initial paint free of Three.js/WebGL work; upgrade when idle or interacted with.
+  for (const event of ['pointerenter', 'pointerdown', 'focusin'] as const) {
+    avatar.addEventListener(event, start, { once: true, passive: true });
+  }
   const visibility = new IntersectionObserver(
-    async ([entry]) => {
+    ([entry]) => {
       if (!entry.isIntersecting) return;
       visibility.disconnect();
-      try {
-        const { mountGorilla } = await import('../scripts/gorilla-scene');
-        mountGorilla(avatar);
-      } catch {
-        avatar.dataset.state = 'fallback';
-      }
+      if ('requestIdleCallback' in window)
+        requestIdleCallback(start, { timeout: 1000 });
+      else setTimeout(start, 120);
     },
     { rootMargin: '120px' },
   );

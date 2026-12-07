@@ -206,16 +206,30 @@ export function mountGorilla(element: HTMLElement): void {
     controls.hidden = !ready;
   }
 
-  function resize() {
+  let lastWidth = 0;
+  let lastHeight = 0;
+  let lastDpr = 0;
+
+  function applySize(): boolean {
     const { width, height } = canvas.parentElement!.getBoundingClientRect();
-    if (!width || !height) return;
-    renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+    if (!width || !height) return false;
+    const dpr = Math.min(devicePixelRatio, 2);
+    if (width === lastWidth && height === lastHeight && dpr === lastDpr)
+      return false;
+    lastWidth = width;
+    lastHeight = height;
+    lastDpr = dpr;
+    renderer.setPixelRatio(dpr);
     renderer.setSize(width, height, false);
     const halfWidth = (camera.top * width) / height;
     camera.left = -halfWidth;
     camera.right = halfWidth;
     camera.updateProjectionMatrix();
-    draw();
+    return true;
+  }
+
+  function resize() {
+    if (applySize()) draw();
   }
 
   function greet() {
@@ -340,22 +354,24 @@ export function mountGorilla(element: HTMLElement): void {
   visibility.observe(element);
   const dimensions = new ResizeObserver(resize);
   dimensions.observe(canvas.parentElement!);
-  function updateLighting() {
+  function applyLighting() {
     const dark = document.documentElement.dataset.theme === 'dark';
     ambient.intensity = dark ? 1.86 : 1.83;
     rim.intensity = dark ? 2.85 : 2.05;
     floorMaterial.opacity = dark ? 0.54 : 0.36;
-    draw();
   }
-  const theme = new MutationObserver(updateLighting);
+  const theme = new MutationObserver(() => {
+    applyLighting();
+    draw();
+  });
   theme.observe(document.documentElement, {
     attributes: true,
     attributeFilter: ['data-theme'],
   });
 
-  updateLighting();
+  applyLighting();
   updateMotionButton();
-  resize();
+  applySize();
   showCanvas(true);
   syncAnimation();
 }

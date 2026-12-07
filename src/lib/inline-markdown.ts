@@ -26,8 +26,14 @@ function unescapeHtml(text: string): string {
     .replaceAll('&amp;', '&');
 }
 
+const mathCache = new Map<string, string>();
 function renderMath(tex: string): string {
-  return katex.renderToString(tex, { strict: 'error' });
+  let html = mathCache.get(tex);
+  if (html === undefined) {
+    html = katex.renderToString(tex, { strict: 'error' });
+    mathCache.set(tex, html);
+  }
+  return html;
 }
 
 function renderSticker(sticker: {
@@ -127,20 +133,31 @@ const markdown = new Marked({
   ],
 });
 
+const inlineHtmlCache = new Map<string, string>();
 export function inlineHtml(source: string): string {
-  return markdown.parseInline(source, { async: false });
+  let html = inlineHtmlCache.get(source);
+  if (html === undefined) {
+    html = markdown.parseInline(source, { async: false });
+    inlineHtmlCache.set(source, html);
+  }
+  return html;
 }
 
 // A command becomes the character KaTeX draws for it (\varphi → φ, \to → →).
 // Commands that need an argument, such as \sqrt, keep their name.
+const commandCache = new Map<string, string>();
 function commandText(command: string): string {
+  let text = commandCache.get(command);
+  if (text !== undefined) return text;
   try {
-    return katex
+    text = katex
       .renderToString(command, { output: 'mathml' })
       .replace(/<annotation.*<\/annotation>|<[^>]+>|⁡/gs, '');
   } catch {
-    return command.slice(1);
+    text = command.slice(1);
   }
+  commandCache.set(command, text);
+  return text;
 }
 
 export function texText(tex: string): string {
@@ -177,8 +194,14 @@ function lexInline(source: string): Token[] {
 }
 
 // The same line as plain text, for <title>, meta tags, RSS and the search index.
+const inlineTextCache = new Map<string, string>();
 export function inlineText(source: string): string {
-  return tokensText(lexInline(source)).replace(/\s+/g, ' ').trim();
+  let text = inlineTextCache.get(source);
+  if (text === undefined) {
+    text = tokensText(lexInline(source)).replace(/\s+/g, ' ').trim();
+    inlineTextCache.set(source, text);
+  }
+  return text;
 }
 
 const WRAP_TAG: Record<string, string> = {

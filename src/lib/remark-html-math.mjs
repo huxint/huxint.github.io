@@ -28,10 +28,31 @@ const ENTITIES = {
   '&nbsp;': ' ',
 };
 
-// A dollar sign or a TeX bracket means formulas. Template literals (${x}) and
-// regex replacement groups ($1, $&) are JavaScript's own dollars.
+// A dollar sign or a TeX bracket means formulas. Template literals (${x}),
+// regex replacement groups ($1, $&), and regex end-anchors ($/, $), $]) are
+// JavaScript's own dollars.
 function scriptHasMath(source) {
-  return /\$|\\[([]/.test(source.replace(/\$(?:[{&\d])/g, ''));
+  return /\$|\\[([]/.test(source.replace(/\$(?:[{&\d/)\]])/g, ''));
+}
+
+const katexCache = new Map();
+function renderCachedKatex(source, displayMode, allowHtmlClass, throwOnError) {
+  const key = `${displayMode ? 1 : 0}${allowHtmlClass ? 1 : 0}${throwOnError ? 1 : 0}:${source}`;
+  let rendered = katexCache.get(key);
+  if (rendered === undefined) {
+    rendered = katex.renderToString(source, {
+      displayMode,
+      throwOnError,
+      ...(allowHtmlClass
+        ? {
+            trust: (context) => context.command === '\\htmlClass',
+            strict: (code) => (code === 'htmlExtension' ? 'ignore' : 'warn'),
+          }
+        : { strict: 'error' }),
+    });
+    katexCache.set(key, rendered);
+  }
+  return rendered;
 }
 
 export function processHtmlMath(
@@ -54,16 +75,12 @@ export function processHtmlMath(
         /&(?:lt|gt|amp|quot|#39|nbsp);/g,
         (entity) => ENTITIES[entity],
       );
-      const rendered = katex.renderToString(source, {
-        displayMode: display !== undefined,
+      const rendered = renderCachedKatex(
+        source,
+        display !== undefined,
+        allowHtmlClass,
         throwOnError,
-        ...(allowHtmlClass
-          ? {
-              trust: (context) => context.command === '\\htmlClass',
-              strict: (code) => (code === 'htmlExtension' ? 'ignore' : 'warn'),
-            }
-          : { strict: 'error' }),
-      });
+      );
       if (display === undefined)
         return `<span class="math-inline">${rendered}</span>`;
       return displayWrapper
