@@ -365,6 +365,7 @@ const calendar = await getContributionCalendar('huxint');
     aspect-ratio: 1;
     border-radius: 2px;
     background: color-mix(in srgb, var(--text) 7%, var(--bg));
+    transition: transform var(--dur-fast) var(--ease-spring);
   }
   .calendar-days [data-level='1'] {
     background: color-mix(in srgb, var(--accent) 30%, var(--bg));
@@ -379,6 +380,9 @@ const calendar = await getContributionCalendar('huxint');
     background: var(--accent-ink);
   }
   .calendar-days span:hover {
+    position: relative;
+    z-index: 1;
+    transform: scale(1.24);
     outline: 1.5px solid var(--text);
     outline-offset: 1px;
   }

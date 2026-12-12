@@ -15,6 +15,9 @@
   margin-bottom: 36px;
   border-bottom: 1px solid var(--rule);
 }
+.project-title-target {
+  display: inline-block;
+}
 .readme {
   grid-area: 2 / 2;
   min-width: 0;
@@ -47,6 +50,14 @@
   color: var(--muted);
   font-size: var(--text-ui);
 }
+.readme-status {
+  animation: readme-pulse 1.6s ease-in-out infinite;
+}
+@keyframes readme-pulse {
+  50% {
+    opacity: 0.52;
+  }
+}
 .readme-status a {
   text-decoration: underline;
   text-underline-offset: 4px;
@@ -57,6 +68,15 @@
 }
 .readme-body {
   --text-prose: var(--text-base);
+}
+.readme-body.is-ready {
+  animation: readme-reveal 260ms var(--ease-out) both;
+}
+@keyframes readme-reveal {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
 }
 .readme-body > h2:first-child {
   margin-top: 0;

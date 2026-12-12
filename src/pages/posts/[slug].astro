@@ -62,7 +62,12 @@ const structuredArticle = {
 };
 ---
 
-<BaseLayout title={title} description={description} article>
+<BaseLayout
+  title={title}
+  description={description}
+  article
+  renderExpect="#post-header"
+>
   <Fragment slot="head"
     ><meta
       property="article:published_time"
@@ -88,7 +93,7 @@ const structuredArticle = {
           }{post.data.draft && <span class="draft-badge">草稿</span>}
         </p>
       </div>
-      <header class="post-header">
+      <header class="post-header" id="post-header">
         <h1
           class="page-title inline-markdown"
           data-pagefind-meta="title[data-title], titleWords[data-search-title]"

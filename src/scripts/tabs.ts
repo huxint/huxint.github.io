@@ -5,6 +5,7 @@
  */
 const STORAGE_KEY = 'tabs';
 const groups = [...document.querySelectorAll<HTMLElement>('.prose .tabs')];
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 
 function tabsOf(group: HTMLElement): HTMLButtonElement[] {
   return [
@@ -14,15 +15,63 @@ function tabsOf(group: HTMLElement): HTMLButtonElement[] {
   ];
 }
 
-function select(group: HTMLElement, chosen: HTMLButtonElement): boolean {
+function positionIndicator(
+  group: HTMLElement,
+  chosen: HTMLButtonElement,
+  animate: boolean,
+): void {
+  const list = group.querySelector<HTMLElement>(':scope > .tabs-list');
+  if (!list || !chosen.offsetWidth) return;
+  const nextX = `${chosen.offsetLeft}px`;
+  const nextW = `${chosen.offsetWidth}px`;
+  if (
+    !animate &&
+    list.style.getPropertyValue('--tab-x') === nextX &&
+    list.style.getPropertyValue('--tab-w') === nextW
+  )
+    return;
+  if (animate) list.setAttribute('data-tabs-animated', '');
+  else list.removeAttribute('data-tabs-animated');
+  list.style.setProperty('--tab-x', nextX);
+  list.style.setProperty('--tab-w', nextW);
+  list.setAttribute('data-tabs-ready', '');
+}
+
+function syncAllIndicators(): void {
+  for (const group of groups) {
+    const active = tabsOf(group).find(
+      (tab) => tab.getAttribute('aria-selected') === 'true',
+    );
+    if (active) positionIndicator(group, active, false);
+  }
+}
+
+function select(
+  group: HTMLElement,
+  chosen: HTMLButtonElement,
+  animate: boolean,
+): boolean {
   if (chosen.getAttribute('aria-selected') === 'true') return false;
   for (const tab of tabsOf(group)) {
     const selected = tab === chosen;
     tab.setAttribute('aria-selected', String(selected));
     tab.tabIndex = selected ? 0 : -1;
-    document.getElementById(tab.getAttribute('aria-controls')!)!.hidden =
-      !selected;
+    const panel = document.getElementById(tab.getAttribute('aria-controls')!)!;
+    panel.hidden = !selected;
+    if (selected && animate && !reducedMotion.matches) {
+      panel.classList.remove('is-entering');
+      void panel.offsetWidth;
+      panel.classList.add('is-entering');
+      panel.addEventListener(
+        'animationend',
+        () => panel.classList.remove('is-entering'),
+        { once: true },
+      );
+    } else {
+      panel.classList.remove('is-entering');
+    }
   }
+  positionIndicator(group, chosen, animate && !reducedMotion.matches);
   return true;
 }
 
@@ -36,7 +85,7 @@ function choose(name: string, origin?: HTMLElement, notify = true): boolean {
   let changed = false;
   for (const group of groups) {
     const match = tabsOf(group).find((tab) => label(tab) === name);
-    if (match && select(group, match)) changed = true;
+    if (match && select(group, match, notify)) changed = true;
   }
   if (origin && top !== undefined)
     scrollBy({
@@ -107,5 +156,8 @@ if (groups.length) {
   for (const name of remembered().reverse()) {
     if (choose(name, undefined, false)) restored = true;
   }
+  syncAllIndicators();
+  void document.fonts.ready.then(syncAllIndicators);
+  window.addEventListener('resize', syncAllIndicators, { passive: true });
   if (restored) dispatchEvent(new Event('resize'));
 }

@@ -122,6 +122,13 @@ import Icon from './Icon.astro';
     display: flex;
     align-items: center;
     gap: 2px;
+    animation: gorilla-controls-in 260ms var(--ease-out) both;
+  }
+  @keyframes gorilla-controls-in {
+    from {
+      opacity: 0;
+      transform: translateY(4px);
+    }
   }
   .gorilla-controls button {
     display: inline-flex;
@@ -132,10 +139,17 @@ import Icon from './Icon.astro';
     background: transparent;
     color: var(--muted);
     border-radius: var(--radius-sm);
+    transition:
+      color var(--dur-fast) ease,
+      background-color var(--dur-fast) ease,
+      transform var(--dur-fast) ease;
   }
   .gorilla-controls button:hover {
     color: var(--accent-ink);
     background: var(--accent-soft);
+  }
+  .gorilla-controls button:active {
+    transform: scale(0.95);
   }
   .gorilla-greet {
     font-size: var(--text-sm);

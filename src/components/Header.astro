@@ -37,6 +37,7 @@ const links = [
             }
           >
             {link.label}
+            {link.active && <span class="nav-indicator" aria-hidden="true" />}
           </a>
         ))
       }
@@ -114,19 +115,24 @@ const links = [
     white-space: nowrap;
     transition: color var(--dur-fast) ease;
   }
-  .site-nav a::after {
+  .site-nav a:not(.active)::after {
     content: '';
     position: absolute;
     right: 0;
     bottom: -1px;
     left: 0;
     height: 2px;
-    background: var(--accent);
+    border-radius: 1px;
+    background: var(--rule-strong);
     opacity: 0;
-    transform: scaleX(0.4);
+    transform: scaleX(0.5);
     transition:
       opacity var(--dur-fast) ease,
       transform var(--dur-base) var(--ease-out);
+  }
+  .site-nav a:not(.active):hover::after {
+    opacity: 1;
+    transform: none;
   }
   .site-nav a:hover {
     color: var(--text);
@@ -135,9 +141,15 @@ const links = [
     color: var(--text);
     font-weight: var(--weight-medium);
   }
-  .site-nav a.active::after {
-    opacity: 1;
-    transform: none;
+  .nav-indicator {
+    position: absolute;
+    right: 0;
+    bottom: -1px;
+    left: 0;
+    height: 2px;
+    border-radius: 1px;
+    background: var(--accent);
+    view-transition-name: nav-indicator;
   }
   .header-tools {
     display: flex;

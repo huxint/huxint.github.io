@@ -25,6 +25,7 @@ document.querySelectorAll<HTMLElement>('.moment').forEach((moment) => {
       alt: image.alt,
       caption: image.alt,
       live: cell.querySelector('video')?.getAttribute('src') ?? undefined,
+      origin: image,
     };
   });
   cells.forEach((cell, position) =>

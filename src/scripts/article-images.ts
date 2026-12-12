@@ -9,6 +9,7 @@ function viewerImage(figure: HTMLElement): ViewerImage {
     src: image.currentSrc || image.src,
     alt: image.alt,
     caption: figure.querySelector('figcaption')?.textContent || image.alt,
+    origin: image,
   };
 }
 

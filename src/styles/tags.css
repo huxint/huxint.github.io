@@ -80,6 +80,9 @@
 }
 
 /* One tag's page */
+.tag-title-target {
+  display: inline-block;
+}
 .tag-hash {
   margin-right: 0.12em;
   color: var(--faint);

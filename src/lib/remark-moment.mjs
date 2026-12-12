@@ -39,6 +39,12 @@ export function remarkMoment() {
       if (node.children.some((child) => child.type === 'image'))
         blocks.push({ index, parent, node });
     });
+    let mediaOrder = 0;
+    for (const { node } of blocks) {
+      for (const child of node.children) {
+        if (child.type === 'image') child._momentOrder = mediaOrder++;
+      }
+    }
     for (const { index, parent, node } of blocks.reverse()) {
       const segments = [];
       for (const child of node.children) {
@@ -256,10 +262,12 @@ function cell(item, share, sum) {
 // Astro resolves and optimises the image later; these become its options.
 // The largest width also serves the lightbox.
 function still(image, share, width) {
+  const order = image._momentOrder ?? Infinity;
   image.data = {
     hProperties: {
-      loading: 'lazy',
+      loading: order < 3 ? 'eager' : 'lazy',
       decoding: 'async',
+      ...(order === 0 ? { fetchpriority: 'high' } : {}),
       width: 1920,
       widths: [320, 640, 960, 1440, 1920],
       sizes: `(max-width: 640px) calc((100vw - 40px) * ${share.toFixed(3)}), ${Math.round(width)}px`,

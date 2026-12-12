@@ -49,7 +49,11 @@ const latest = posts[0];
   <main class="page" id="main">
     <PageHeader>
       <a slot="rail" class="back-link" href="/tags/">← 所有标签</a>
-      <Fragment slot="title"><span class="tag-hash">#</span>{tag}</Fragment>
+      <Fragment slot="title"
+        ><span class="tag-title-target"
+          ><span class="tag-hash">#</span>{tag}</span
+        ></Fragment
+      >
       <p class="lede">
         {posts.length} 篇文章，最近一篇写于 {formatDate(latest.data.pubDate)}。
       </p>

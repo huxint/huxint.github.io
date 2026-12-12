@@ -433,14 +433,47 @@ export function initArticleToc(): void {
     heading.focus({ preventScroll: true });
   }
 
-  function closeSheet(): void {
-    if (!sheet?.open) return;
-    sheet.close();
+  let sheetClosing = false;
+  let sheetCloseTimer = 0;
+
+  function finishCloseSheet(): void {
+    window.clearTimeout(sheetCloseTimer);
+    sheetClosing = false;
+    sheet?.classList.remove('is-closing');
+    if (sheet?.open) sheet.close();
     document.documentElement.classList.remove('dialog-open');
+  }
+
+  function closeSheet(): void {
+    if (!sheet?.open || sheetClosing) return;
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      finishCloseSheet();
+      return;
+    }
+    sheetClosing = true;
+    sheet.classList.add('is-closing');
+    const panel = sheet.querySelector<HTMLElement>('.toc-sheet-panel');
+    if (!panel) {
+      finishCloseSheet();
+      return;
+    }
+    const onEnd = (event: TransitionEvent) => {
+      if (event.target !== panel || event.propertyName !== 'transform') return;
+      panel.removeEventListener('transitionend', onEnd);
+      finishCloseSheet();
+    };
+    panel.addEventListener('transitionend', onEnd);
+    sheetCloseTimer = window.setTimeout(() => {
+      panel.removeEventListener('transitionend', onEnd);
+      finishCloseSheet();
+    }, 220);
   }
 
   function openSheet(): void {
     if (!sheet || sheet.open) return;
+    window.clearTimeout(sheetCloseTimer);
+    sheetClosing = false;
+    sheet.classList.remove('is-closing');
     sheet.showModal();
     document.documentElement.classList.add('dialog-open');
     const current = sheetBody?.querySelector<HTMLElement>(
@@ -507,7 +540,14 @@ export function initArticleToc(): void {
   sheet?.addEventListener('click', (event) => {
     if (event.target === sheet) closeSheet();
   });
+  sheet?.addEventListener('cancel', (event) => {
+    event.preventDefault();
+    closeSheet();
+  });
   sheet?.addEventListener('close', () => {
+    window.clearTimeout(sheetCloseTimer);
+    sheetClosing = false;
+    sheet.classList.remove('is-closing');
     document.documentElement.classList.remove('dialog-open');
   });
 

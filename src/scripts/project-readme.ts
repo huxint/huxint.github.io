@@ -55,7 +55,10 @@ function render(markdown: string) {
     table.replaceWith(scroll);
     scroll.append(table);
   });
+  body.classList.remove('is-ready');
   body.replaceChildren(fragment);
+  void body.offsetWidth;
+  body.classList.add('is-ready');
   if (location.hash) {
     document
       .getElementById(decodeURIComponent(location.hash.slice(1)))

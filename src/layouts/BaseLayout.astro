@@ -12,6 +12,7 @@ interface Props {
   description?: string;
   article?: boolean;
   noindex?: boolean;
+  renderExpect?: string;
   image?: { src: string; width: number; height: number; alt: string };
 }
 const {
@@ -19,6 +20,7 @@ const {
   description = site.description,
   article = false,
   noindex = false,
+  renderExpect = '#main',
   image = {
     src: '/images/gorilla-share.webp',
     width: 640,
@@ -39,6 +41,7 @@ const pageTitle = title ? `${title} · ${site.name}` : site.title;
       article={article}
       rss
       noindex={noindex}
+      renderExpect={renderExpect}
     />
     <slot name="head" />
   </head>

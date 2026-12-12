@@ -78,6 +78,14 @@
   white-space: nowrap;
   transition: color var(--dur-fast) ease;
 }
+.sticker-card.is-copied img {
+  animation: sticker-pop 280ms var(--ease-spring);
+}
+@keyframes sticker-pop {
+  35% {
+    transform: scale(1.16) rotate(-4deg);
+  }
+}
 .sticker-card.is-copied code {
   color: var(--accent-ink);
 }

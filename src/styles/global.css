@@ -92,9 +92,11 @@
   --page-margin: 24px;
   --header-height: 60px;
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-smooth: cubic-bezier(0.32, 0.72, 0, 1);
   --ease-spring: cubic-bezier(0.34, 1.28, 0.64, 1);
   --dur-fast: 140ms;
   --dur-base: 220ms;
+  --dur-slow: 340ms;
 }
 
 :root[data-theme='dark'] {
@@ -247,14 +249,305 @@ small {
   overflow: hidden;
 }
 
-/* Pages cross-fade into each other where the browser can do it by itself. */
+/* Pages glide and share focal elements where the browser supports View Transitions. */
 @media (prefers-reduced-motion: no-preference) {
   @view-transition {
     navigation: auto;
   }
-  ::view-transition-old(root),
+
+  :root {
+    --vt-exit: 180ms;
+    --vt-enter: 280ms;
+    --vt-morph: 360ms;
+  }
+
+  ::view-transition-group(root) {
+    animation-duration: var(--vt-enter);
+    animation-timing-function: var(--ease-smooth);
+    z-index: 1;
+  }
+  ::view-transition-old(root) {
+    animation: vt-fade-out var(--vt-exit) var(--ease-out) both;
+  }
   ::view-transition-new(root) {
+    animation: vt-fade-in var(--vt-enter) var(--ease-out) both;
+  }
+
+  /* Persistent sticky header stays above gliding page elements. */
+  ::view-transition-group(site-header) {
+    animation-duration: var(--vt-morph);
+    animation-timing-function: var(--ease-smooth);
+    z-index: 20;
+  }
+  ::view-transition-old(site-header),
+  ::view-transition-new(site-header) {
+    animation-duration: var(--vt-exit);
+    animation-timing-function: ease;
+  }
+
+  /* Active tab underline slides smoothly across the navigation bar. */
+  ::view-transition-group(nav-indicator) {
+    animation-duration: 320ms;
+    animation-timing-function: var(--ease-smooth);
+    z-index: 25;
+  }
+  ::view-transition-image-pair(nav-indicator) {
+    isolation: auto;
+  }
+  ::view-transition-old(nav-indicator),
+  ::view-transition-new(nav-indicator) {
+    width: 100%;
+    height: 100%;
+    mix-blend-mode: normal;
+    animation: none;
+  }
+  ::view-transition-old(nav-indicator) {
+    opacity: 0;
+  }
+  ::view-transition-old(nav-indicator):only-child {
+    opacity: 1;
+    animation: vt-indicator-out 180ms var(--ease-out) both;
+  }
+  ::view-transition-new(nav-indicator):only-child {
+    animation: vt-indicator-in 240ms var(--ease-out) both;
+  }
+
+  /* Directional top-level tab navigation. */
+  :root[data-vt='tab-forward']::view-transition-old(root) {
+    animation: vt-slide-out-left var(--vt-exit) var(--ease-out) both;
+  }
+  :root[data-vt='tab-forward']::view-transition-new(root) {
+    animation: vt-slide-in-right var(--vt-enter) var(--ease-smooth) 30ms both;
+  }
+  :root[data-vt='tab-backward']::view-transition-old(root) {
+    animation: vt-slide-out-right var(--vt-exit) var(--ease-out) both;
+  }
+  :root[data-vt='tab-backward']::view-transition-new(root) {
+    animation: vt-slide-in-left var(--vt-enter) var(--ease-smooth) 30ms both;
+  }
+
+  /* List <-> detail drill navigation: let the shared hero lead before the new
+     body fades in underneath, so rising titles never cross through incoming copy. */
+  :root[data-vt='drill-in']::view-transition-old(root) {
+    animation: vt-drill-out-up 150ms var(--ease-out) both;
+  }
+  :root[data-vt='drill-in']::view-transition-new(root) {
+    animation: vt-drill-in-up 260ms var(--ease-smooth) 110ms both;
+  }
+  :root[data-vt='drill-out']::view-transition-old(root) {
+    animation: vt-drill-out-down 150ms var(--ease-out) both;
+  }
+  :root[data-vt='drill-out']::view-transition-new(root) {
+    animation: vt-drill-in-down 260ms var(--ease-smooth) 90ms both;
+  }
+
+  /* Pager prev/next book-page turn between adjacent articles or records. */
+  :root[data-vt='slide-next']::view-transition-old(root) {
+    animation: vt-page-out-left 200ms var(--ease-out) both;
+  }
+  :root[data-vt='slide-next']::view-transition-new(root) {
+    animation: vt-page-in-right 300ms var(--ease-smooth) 30ms both;
+  }
+  :root[data-vt='slide-prev']::view-transition-old(root) {
+    animation: vt-page-out-right 200ms var(--ease-out) both;
+  }
+  :root[data-vt='slide-prev']::view-transition-new(root) {
+    animation: vt-page-in-left 300ms var(--ease-smooth) 30ms both;
+  }
+
+  /* Shared elements: smooth physical deceleration above page root, below header. */
+  ::view-transition-group(.vt-shared) {
+    animation-duration: var(--vt-morph);
+    animation-timing-function: var(--ease-smooth);
+    z-index: 10;
+  }
+
+  /* Single-line shared titles scale uniformly and swap quickly to the crisp target bitmap. */
+  ::view-transition-old(.vt-title-scale),
+  ::view-transition-new(.vt-title-scale) {
+    height: 100%;
+    width: auto;
+    max-width: none;
+    left: 0;
+    right: auto;
     animation-duration: 160ms;
+    animation-timing-function: ease;
+  }
+
+  /* Multi-line wrapping titles glide cleanly without stretching letterforms or double-ghosting. */
+  ::view-transition-group(.vt-title) {
+    overflow: clip;
+  }
+  ::view-transition-old(.vt-title),
+  ::view-transition-new(.vt-title) {
+    width: 100%;
+    height: auto;
+    top: 0;
+    bottom: auto;
+  }
+  ::view-transition-old(.vt-title) {
+    animation: vt-fade-out 110ms var(--ease-out) both;
+  }
+  ::view-transition-new(.vt-title) {
+    animation: vt-fade-in 180ms var(--ease-out) 40ms both;
+  }
+
+  /* Shared life photos morph aspect ratio cleanly with object-fit: cover.
+     Earlier photos layer above later ones so an offscreen trailing print never
+     fades out on top of an expanding hero photo. */
+  ::view-transition-group(.vt-media) {
+    overflow: clip;
+    border-radius: var(--radius-md);
+  }
+  ::view-transition-group(life-media-0) {
+    z-index: 13;
+  }
+  ::view-transition-group(life-media-1) {
+    z-index: 12;
+  }
+  ::view-transition-group(life-media-2) {
+    z-index: 11;
+  }
+  ::view-transition-old(.vt-media),
+  ::view-transition-new(.vt-media) {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    animation-duration: 200ms;
+    animation-timing-function: ease;
+  }
+
+  /* Home gorilla <-> About postage stamp preserves proportions while gliding. */
+  ::view-transition-old(.vt-avatar),
+  ::view-transition-new(.vt-avatar) {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    animation-duration: 240ms;
+    animation-timing-function: ease;
+  }
+
+  /* Unmatched shared snapshots (e.g. target below fold) disappear promptly with the page. */
+  ::view-transition-old(.vt-shared):only-child {
+    animation: vt-fade-out 100ms var(--ease-out) both;
+  }
+  ::view-transition-new(.vt-shared):only-child {
+    animation: vt-fade-in 220ms var(--ease-out) 80ms both;
+  }
+
+  /* Circular ink-wash theme switch sweeps the entire viewport as one layer. */
+  :root[data-vt='theme'] .site-header,
+  :root[data-vt='theme'] .nav-indicator {
+    view-transition-name: none !important;
+  }
+  :root[data-vt='theme']::view-transition-image-pair(root) {
+    isolation: auto;
+  }
+  :root[data-vt='theme']::view-transition-old(root),
+  :root[data-vt='theme']::view-transition-new(root) {
+    animation: none;
+    mix-blend-mode: normal;
+  }
+  :root[data-vt='theme']::view-transition-old(root) {
+    z-index: 1;
+  }
+  :root[data-vt='theme']::view-transition-new(root) {
+    z-index: 2;
+  }
+
+  @keyframes vt-fade-out {
+    to {
+      opacity: 0;
+    }
+  }
+  @keyframes vt-fade-in {
+    from {
+      opacity: 0;
+    }
+  }
+  @keyframes vt-indicator-out {
+    to {
+      opacity: 0;
+      transform: scaleX(0.35);
+    }
+  }
+  @keyframes vt-indicator-in {
+    from {
+      opacity: 0;
+      transform: scaleX(0.35);
+    }
+  }
+  @keyframes vt-slide-out-left {
+    to {
+      opacity: 0;
+      transform: translateX(-16px);
+    }
+  }
+  @keyframes vt-slide-in-right {
+    from {
+      opacity: 0;
+      transform: translateX(16px);
+    }
+  }
+  @keyframes vt-slide-out-right {
+    to {
+      opacity: 0;
+      transform: translateX(16px);
+    }
+  }
+  @keyframes vt-slide-in-left {
+    from {
+      opacity: 0;
+      transform: translateX(-16px);
+    }
+  }
+  @keyframes vt-drill-out-up {
+    to {
+      opacity: 0;
+      transform: translateY(-8px);
+    }
+  }
+  @keyframes vt-drill-in-up {
+    from {
+      opacity: 0;
+      transform: translateY(12px);
+    }
+  }
+  @keyframes vt-drill-out-down {
+    to {
+      opacity: 0;
+      transform: translateY(10px);
+    }
+  }
+  @keyframes vt-drill-in-down {
+    from {
+      opacity: 0;
+      transform: translateY(-8px);
+    }
+  }
+  @keyframes vt-page-out-left {
+    to {
+      opacity: 0;
+      transform: translateX(-24px);
+    }
+  }
+  @keyframes vt-page-in-right {
+    from {
+      opacity: 0;
+      transform: translateX(24px);
+    }
+  }
+  @keyframes vt-page-out-right {
+    to {
+      opacity: 0;
+      transform: translateX(24px);
+    }
+  }
+  @keyframes vt-page-in-left {
+    from {
+      opacity: 0;
+      transform: translateX(-24px);
+    }
   }
 }
 
@@ -518,7 +811,9 @@ a:hover > .action-link svg:last-child {
 .pager-text {
   min-width: 0;
   overflow-wrap: anywhere;
-  transition: color var(--dur-fast) ease;
+  transition:
+    color var(--dur-fast) ease,
+    transform var(--dur-base) var(--ease-spring);
 }
 .pager small {
   display: block;
@@ -528,6 +823,12 @@ a:hover > .action-link svg:last-child {
 }
 .pager a:hover .pager-text {
   color: var(--accent-ink);
+}
+.pager a.is-prev:hover .pager-text {
+  transform: translateX(-3px);
+}
+.pager a.is-next:hover .pager-text {
+  transform: translateX(3px);
 }
 .back-link {
   display: inline-flex;
@@ -787,8 +1088,13 @@ a:hover > .action-link svg:last-child {
   }
   *,
   *::before,
-  *::after {
+  *::after,
+  *::backdrop,
+  *::details-content {
+    animation-delay: 0ms !important;
     animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-delay: 0ms !important;
     transition-duration: 0.01ms !important;
   }
 }

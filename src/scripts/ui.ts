@@ -14,6 +14,47 @@ function scheduleHeaderState(): void {
 updateHeaderState();
 window.addEventListener('scroll', scheduleHeaderState, { passive: true });
 
+// Warm the HTTP cache when hovering or pressing internal page links so
+// cross-document View Transitions start without network lag.
+const prefetched = new Set<string>([
+  location.origin + location.pathname + location.search,
+]);
+const saveData =
+  (navigator as Navigator & { connection?: { saveData?: boolean } }).connection
+    ?.saveData === true;
+
+function prefetchLink(target: EventTarget | null): void {
+  if (saveData || !(target instanceof Element)) return;
+  const link = target.closest<HTMLAnchorElement>('a[href]');
+  if (
+    !link ||
+    link.origin !== location.origin ||
+    link.hasAttribute('download') ||
+    !link.pathname.endsWith('/')
+  )
+    return;
+  const url = link.origin + link.pathname + link.search;
+  if (prefetched.has(url)) return;
+  prefetched.add(url);
+  const hint = document.createElement('link');
+  hint.rel = 'prefetch';
+  hint.as = 'document';
+  hint.href = url;
+  document.head.append(hint);
+}
+
+document.addEventListener('pointerover', (event) => {
+  if (event.pointerType === 'mouse') prefetchLink(event.target);
+});
+document.addEventListener(
+  'pointerdown',
+  (event) => prefetchLink(event.target),
+  {
+    passive: true,
+  },
+);
+document.addEventListener('focusin', (event) => prefetchLink(event.target));
+
 // "/" goes to the page's own filter when it has one and to search otherwise;
 // Ctrl+K or ⌘K always means search.
 function isTyping(target: EventTarget | null): boolean {

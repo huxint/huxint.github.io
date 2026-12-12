@@ -59,6 +59,8 @@ export function mountGorilla(element: HTMLElement): void {
     alpha: true,
     antialias: true,
     powerPreference: 'low-power',
+    // Keep the last rendered frame intact for cross-document View Transition snapshots.
+    preserveDrawingBuffer: true,
   });
   renderer.setClearColor(0x000000, 0);
   renderer.toneMapping = ACESFilmicToneMapping;

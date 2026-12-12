@@ -25,9 +25,10 @@ let results: SearchResult[] = [];
 let renderedCount = 0;
 let loadingMore = false;
 
-function renderResult(result: ResultContent): HTMLLIElement {
+function renderResult(result: ResultContent, position: number): HTMLLIElement {
   const item = document.createElement('li');
   item.className = 'search-result';
+  item.style.setProperty('--stagger', `${Math.min(position * 24, 160)}ms`);
   const heading = document.createElement('h2');
   heading.className = 'entry-title';
   const link = document.createElement('a');

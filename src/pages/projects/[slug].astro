@@ -32,7 +32,9 @@ const { project } = Astro.props;
         >
       </p>
     </div>
-    <h1 class="page-title">{project.name}</h1>
+    <h1 class="page-title">
+      <span class="project-title-target">{project.name}</span>
+    </h1>
     <section
       class="readme"
       data-project-readme

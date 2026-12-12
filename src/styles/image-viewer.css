@@ -1,6 +1,7 @@
 /* The one viewer for enlarged images, in articles and life records alike. It
    stays dark in either theme so pictures read the same everywhere. */
 .image-viewer {
+  --viewer-bg-alpha: 0.94;
   width: 100%;
   max-width: none;
   height: 100%;
@@ -15,17 +16,52 @@
 .image-viewer[open] {
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto;
-  animation: viewer-in var(--dur-base) ease;
 }
 .image-viewer::backdrop {
-  background: rgb(10 9 8 / 0.94);
+  background: rgb(10 9 8 / var(--viewer-bg-alpha));
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
+  transition:
+    background-color 260ms var(--ease-out),
+    backdrop-filter 260ms var(--ease-out),
+    -webkit-backdrop-filter 260ms var(--ease-out);
 }
-@keyframes viewer-in {
-  from {
+@starting-style {
+  .image-viewer[open]::backdrop {
+    background: rgb(10 9 8 / 0);
+    backdrop-filter: blur(0px);
+    -webkit-backdrop-filter: blur(0px);
+  }
+}
+.image-viewer.is-closing {
+  pointer-events: none;
+}
+.image-viewer.is-closing::backdrop {
+  background: rgb(10 9 8 / 0);
+  backdrop-filter: blur(0px);
+  -webkit-backdrop-filter: blur(0px);
+  transition-duration: 220ms;
+}
+.image-viewer-bar,
+.image-viewer-caption,
+.image-viewer-step {
+  transition: opacity 220ms var(--ease-out);
+}
+@starting-style {
+  .image-viewer[open] .image-viewer-bar,
+  .image-viewer[open] .image-viewer-caption,
+  .image-viewer[open] .image-viewer-step {
     opacity: 0;
   }
+}
+.image-viewer.is-closing .image-viewer-bar,
+.image-viewer.is-closing .image-viewer-caption,
+.image-viewer.is-closing .image-viewer-step {
+  opacity: 0;
+  transition-duration: 160ms;
+}
+.image-viewer.is-dragging::backdrop {
+  transition: none;
 }
 .image-viewer-bar {
   display: grid;
@@ -57,10 +93,16 @@
   border-radius: 50%;
   background: rgb(255 255 255 / 0.06);
   color: #f2eee8;
-  transition: background var(--dur-fast) ease;
+  transition:
+    background-color var(--dur-fast) ease,
+    transform var(--dur-base) var(--ease-spring),
+    opacity 220ms var(--ease-out);
 }
 .image-viewer-button:hover {
   background: rgb(255 255 255 / 0.14);
+}
+.image-viewer-button:active {
+  transform: scale(0.92);
 }
 .image-viewer-stage {
   position: relative;

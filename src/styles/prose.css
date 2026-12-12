@@ -313,11 +313,33 @@
   margin: 1.9em 0;
 }
 .prose .tabs-list {
+  position: relative;
   display: flex;
   gap: 22px;
   overflow-x: auto;
   border-bottom: 1px solid var(--rule);
   scrollbar-width: none;
+}
+.prose .tabs-list::after {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: var(--tab-w, 0px);
+  height: 2px;
+  border-radius: 1px;
+  background: var(--accent);
+  opacity: 0;
+  transform: translateX(var(--tab-x, 0px));
+  pointer-events: none;
+}
+.prose .tabs-list[data-tabs-ready]::after {
+  opacity: 1;
+}
+.prose .tabs-list[data-tabs-animated]::after {
+  transition:
+    transform 260ms var(--ease-smooth),
+    width 260ms var(--ease-smooth);
 }
 .prose .tabs-list button {
   flex-shrink: 0;
@@ -341,11 +363,23 @@
   border-bottom-color: var(--accent);
   color: var(--text);
 }
+.prose .tabs-list[data-tabs-ready] button[aria-selected='true'] {
+  border-bottom-color: transparent;
+}
 .prose .tabs-list button:focus-visible {
   outline-offset: -2px;
 }
 .prose .tabs-panel {
   padding-top: 1.1em;
+}
+.prose .tabs-panel.is-entering {
+  animation: tab-panel-in 200ms var(--ease-out) both;
+}
+@keyframes tab-panel-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
 }
 .prose .tabs-panel > :first-child,
 .prose .tabs-panel > .expressive-code:first-child {
@@ -612,15 +646,15 @@
   box-shadow: var(--shadow);
   pointer-events: none;
   opacity: 0;
-  transform: translateY(4px);
+  transform: translateY(5px) scale(0.985);
   transition:
-    opacity var(--dur-fast) ease,
-    transform var(--dur-fast) ease;
+    opacity 160ms var(--ease-out),
+    transform 180ms var(--ease-out);
 }
 .footnote-popover.is-visible {
   pointer-events: auto;
   opacity: 1;
-  transform: translateY(0);
+  transform: none;
 }
 .footnote-popover-label {
   margin-bottom: 6px;
@@ -638,6 +672,24 @@
   margin: 1.8em 0;
   border: 1px solid var(--rule);
   border-radius: var(--radius-md);
+}
+@supports (interpolate-size: allow-keywords) {
+  .prose details {
+    interpolate-size: allow-keywords;
+  }
+  .prose details::details-content {
+    overflow: clip;
+    block-size: 0;
+    opacity: 0;
+    transition:
+      block-size 260ms var(--ease-smooth),
+      opacity 180ms ease,
+      content-visibility 260ms allow-discrete;
+  }
+  .prose details[open]::details-content {
+    block-size: auto;
+    opacity: 1;
+  }
 }
 .prose summary {
   display: flex;
@@ -724,6 +776,11 @@
     display: none;
   }
   /* On paper every tab is laid out, each under its own label. */
+  .prose details::details-content {
+    overflow: visible;
+    block-size: auto;
+    opacity: 1;
+  }
   .prose .tabs-list {
     display: none;
   }
