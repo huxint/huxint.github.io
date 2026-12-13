@@ -11,6 +11,8 @@ Orangutan is also mentioned on the project page. Search must return only this ar
 
 Text before the target section.
 
+> Plain fixture quote.
+
 ## Target section
 
 ==Highlighted text== and ++underlined text++.

@@ -19,23 +19,28 @@
   --shadow:
     0 1px 2px rgb(40 30 10 / 0.05), 0 18px 46px -32px rgb(40 30 10 / 0.32);
 
-  /* Type. One text stack sets every heading, label and paragraph, so a page
-     reads the same on a phone, a Mac and a Windows laptop: bundled EB Garamond
-     draws the Latin letters and figures, the system's own sans the Chinese.
-     Mono is for code and for figures that line up; formulas are KaTeX's. */
+  /* Type. Source Sans 3 sets Latin prose, controls and diagrams alongside the
+     system's Chinese sans, so technical pages stay crisp across devices.
+     Newsreader gives display titles an optical-size editorial serif cut, and
+     plain quotes pair it with Kaiti where available. Mono is for code and
+     tabular figures; formulas are KaTeX's. */
   --font-cjk:
     'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', 'Noto Sans SC',
     'Source Han Sans SC', 'HarmonyOS Sans SC', 'Microsoft YaHei';
-  --font-sans: 'EB Garamond Variable', var(--font-cjk), sans-serif;
+  --font-sans: 'Source Sans 3 Variable', var(--font-cjk), sans-serif;
   /* Chinese in code uses the body's Chinese face. Left to the generic
      monospace, it falls to whatever the system pairs with it, often a Song
      face on Windows. Liberation Mono keeps arrows and symbols narrow on Linux. */
   --font-mono:
     'JetBrains Mono Variable', 'SFMono-Regular', Menlo, Consolas,
     'Liberation Mono', var(--font-cjk), monospace;
-  /* Titles share the text family. Point this at another stack to give every
-     title on the site a different face in one place. */
-  --font-display: var(--font-sans);
+  /* Editorial serif for Latin headings; Chinese stays in the crisp CJK sans. */
+  --font-display: 'Newsreader Variable', var(--font-cjk), sans-serif;
+  /* Plain blockquotes carry a subtle literary contrast without affecting
+     technical callouts. Falls back cleanly to --font-cjk where Kaiti is absent. */
+  --font-quote:
+    'Newsreader Variable', 'Kaiti SC', 'STKaiti', 'KaiTi', var(--font-cjk),
+    serif;
   /* Not a text face. Figures that draw their own formulas name it after
      KaTeX's fonts, for the glyphs those lack. */
   --font-serif:
@@ -598,6 +603,7 @@ small {
 }
 .year-label small {
   color: var(--faint);
+  font-family: var(--font-sans);
   font-weight: var(--weight-regular);
   line-height: var(--leading-ui);
   letter-spacing: 0;

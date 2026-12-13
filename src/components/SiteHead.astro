@@ -1,6 +1,7 @@
 ---
-// The Latin text face is on every page; fetching it early avoids a reflow.
-import textFont from '@fontsource-variable/eb-garamond/files/eb-garamond-latin-wght-normal.woff2?url';
+// Text and display Latin faces are on every page; preloading avoids reflow.
+import textFont from '@fontsource-variable/source-sans-3/files/source-sans-3-latin-wght-normal.woff2?url';
+import displayFont from '@fontsource-variable/newsreader/files/newsreader-latin-opsz-normal.woff2?url';
 import { site } from '../data/site';
 
 interface Props {
@@ -36,6 +37,13 @@ const canonical = new URL(Astro.url.pathname, Astro.site);
 <link rel="canonical" href={canonical} />
 <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
 <link rel="preload" href={textFont} as="font" type="font/woff2" crossorigin />
+<link
+  rel="preload"
+  href={displayFont}
+  as="font"
+  type="font/woff2"
+  crossorigin
+/>
 {renderExpect && <link rel="expect" blocking="render" href={renderExpect} />}
 {
   rss && (

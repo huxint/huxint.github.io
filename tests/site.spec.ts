@@ -169,47 +169,77 @@ test('主题色跟随当前主题', async ({ page }) => {
   await expect(themeColor).toHaveAttribute('content', '#161619');
 });
 
-test('内置英文字体使用本地打包的 EB Garamond 并作用于正文与图示块', async ({
+test('内置英文字体分层生效：正文与图示用 Source Sans 3，标题与普通引用用 Newsreader', async ({
   page,
 }) => {
   await page.goto('/');
-  const preload = page.locator('link[rel="preload"][as="font"]');
-  await expect(preload).toHaveAttribute(
-    'href',
-    /^\/_astro\/eb-garamond-latin-wght-normal\..+\.woff2$/,
+  const preloads = await page
+    .locator('link[rel="preload"][as="font"]')
+    .evaluateAll((links) => links.map((link) => link.getAttribute('href')));
+  expect(preloads).toEqual(
+    expect.arrayContaining([
+      expect.stringMatching(
+        /^\/_astro\/source-sans-3-latin-wght-normal\..+\.woff2$/,
+      ),
+      expect.stringMatching(
+        /^\/_astro\/newsreader-latin-opsz-normal\..+\.woff2$/,
+      ),
+    ]),
   );
 
   await page.evaluate(() => document.fonts.ready);
-  const bodyFont = await page.evaluate(
-    () => getComputedStyle(document.body).fontFamily,
-  );
-  expect(bodyFont).toMatch(/^["']?EB Garamond Variable["']?,/);
+  const families = await page.evaluate(() => ({
+    body: getComputedStyle(document.body).fontFamily,
+    hero: getComputedStyle(document.querySelector('.hero-title')!).fontFamily,
+    wordmark: getComputedStyle(document.querySelector('.wordmark')!).fontFamily,
+  }));
+  expect(families.body).toMatch(/^["']?Source Sans 3 Variable["']?,/);
+  expect(families.hero).toMatch(/^["']?Newsreader Variable["']?,/);
+  expect(families.wordmark).toMatch(/^["']?Newsreader Variable["']?,/);
 
-  const loadedNormal = await page.evaluate(() =>
-    [...document.fonts].some(
-      (font) =>
-        font.family.replace(/^['"]|['"]$/g, '') === 'EB Garamond Variable' &&
-        font.style === 'normal' &&
-        font.status === 'loaded',
-    ),
-  );
-  expect(loadedNormal).toBe(true);
-
-  const loadedItalic = await page.evaluate(async () => {
-    const faces = await document.fonts.load(
-      'italic 16px "EB Garamond Variable"',
-      'Garamond',
+  const loadedNormal = await page.evaluate(() => {
+    const loaded = new Set(
+      [...document.fonts]
+        .filter((font) => font.style === 'normal' && font.status === 'loaded')
+        .map((font) => font.family.replace(/^['"]|['"]$/g, '')),
     );
-    return faces.some(
-      (font) =>
-        font.family.replace(/^['"]|['"]$/g, '') === 'EB Garamond Variable' &&
-        font.style === 'italic' &&
-        font.status === 'loaded',
+    return (
+      loaded.has('Source Sans 3 Variable') && loaded.has('Newsreader Variable')
     );
   });
-  expect(loadedItalic).toBe(true);
+  expect(loadedNormal).toBe(true);
+
+  const loadedItalics = await page.evaluate(async () => {
+    const [sans, display] = await Promise.all([
+      document.fonts.load('italic 16px "Source Sans 3 Variable"', 'Sample'),
+      document.fonts.load('italic 24px "Newsreader Variable"', 'Sample'),
+    ]);
+    const hasItalic = (faces: FontFace[], name: string) =>
+      faces.some(
+        (font) =>
+          font.family.replace(/^['"]|['"]$/g, '') === name &&
+          font.style === 'italic' &&
+          font.status === 'loaded',
+      );
+    return (
+      hasItalic(sans, 'Source Sans 3 Variable') &&
+      hasItalic(display, 'Newsreader Variable')
+    );
+  });
+  expect(loadedItalics).toBe(true);
 
   await page.goto('/posts/reader/');
+  const proseFamilies = await page.evaluate(() => ({
+    quote: getComputedStyle(
+      document.querySelector('.prose blockquote:not(.callout)')!,
+    ).fontFamily,
+    callout: getComputedStyle(document.querySelector('.prose .callout')!)
+      .fontFamily,
+  }));
+  expect(proseFamilies.quote).toMatch(/^["']?Newsreader Variable["']?,/);
+  expect(proseFamilies.quote).toContain('Kaiti SC');
+  expect(proseFamilies.callout).toMatch(/^["']?Source Sans 3 Variable["']?,/);
+
   const frame = page
     .locator('.render-block', { hasText: 'Fixture plain frame' })
     .frameLocator('iframe');
@@ -221,7 +251,7 @@ test('内置英文字体使用本地打包的 EB Garamond 并作用于正文与�
           [...document.fonts].some(
             (font) =>
               font.family.replace(/^['"]|['"]$/g, '') ===
-                'EB Garamond Variable' && font.status === 'loaded',
+                'Source Sans 3 Variable' && font.status === 'loaded',
           ),
         ),
     )
