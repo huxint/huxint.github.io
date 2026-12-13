@@ -74,7 +74,7 @@ node scripts/sticker-glyphs.mjs [NotoSansCJK-Black.ttc 的路径]
 
 ## 样式
 
-全站的字号、字重、行高和圆角都是 `src/styles/global.css` 开头的变量（`--text-*`、`--weight-*`、`--leading-*`、`--radius-*`），页面只引用，不另写数值。正文和标题同用一套无衬线字体；想让标题换一种字体，只改 `--font-display`。
+全站的字号、字重、行高和圆角都是 `src/styles/global.css` 开头的变量（`--text-*`、`--weight-*`、`--leading-*`、`--radius-*`），页面只引用，不另写数值。正文和标题共用内置的 EB Garamond（英文）搭配系统无衬线中文字体；想让标题换一种字体，只改 `--font-display`。
 
 键盘：`/` 聚焦当前页的筛选框，没有筛选框的页面打开搜索；`Ctrl+K` 或 `⌘K` 在任何页面打开搜索。
 

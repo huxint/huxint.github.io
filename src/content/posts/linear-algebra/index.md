@@ -811,7 +811,7 @@ function draw() {
   // 正方形里的 R 跟着变换走：把画布自己的坐标也乘上这个矩阵
   ctx.save();
   ctx.transform(m[0], -m[2], -m[1], m[3], W / 2, H / 2);
-  ctx.fillStyle = C.text; ctx.font = `600 ${S * .62}px Inter Variable, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillStyle = C.text; ctx.font = `600 ${S * .62}px 'EB Garamond Variable', sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   ctx.fillText('R', S * .5, -S * .5);
   ctx.restore();
   arrow([m[0], m[2]], C.accent, '\\hat\\imath', C['accent-ink']); arrow([m[1], m[3]], C.blue, '\\hat\\jmath', C.blue);
@@ -1253,7 +1253,7 @@ function grid(m, color, axis) {
 }
 function text(s, at, color, dx = 0, dy = 0, align = 'left') {
   const [x, y] = P(at);
-  ctx.fillStyle = color; ctx.font = '12px Inter Variable, sans-serif'; ctx.textAlign = align; ctx.textBaseline = 'middle';
+  ctx.fillStyle = color; ctx.font = "12px 'EB Garamond Variable', sans-serif"; ctx.textAlign = align; ctx.textBaseline = 'middle';
   ctx.fillText(s, x + dx, y + dy); ctx.textAlign = 'start'; ctx.textBaseline = 'alphabetic';
 }
 // 画布上的名字是叠在上面的公式：同一个名字只排版一次，之后只挪位置
@@ -2656,7 +2656,7 @@ function scene() {
   g.fillStyle = '#e8e8e8'; g.fillRect(18, 58, 30, 28);
   g.fillStyle = '#2a2a2a'; g.beginPath(); g.moveTo(14, 60); g.lineTo(33, 44); g.lineTo(52, 60); g.fill();
   g.fillStyle = '#404040'; g.fillRect(29, 70, 8, 16);
-  g.fillStyle = '#ffffff'; g.font = '700 17px Inter Variable, sans-serif'; g.fillText('Ax=b', 66, 89);
+  g.fillStyle = '#ffffff'; g.font = "700 17px 'EB Garamond Variable', sans-serif"; g.fillText('Ax=b', 66, 89);
   const d = g.getImageData(0, 0, Cn, R).data, a = new Float64Array(R * Cn);
   for (let k = 0; k < R * Cn; k++) a[k] = (d[4 * k] * .299 + d[4 * k + 1] * .587 + d[4 * k + 2] * .114) / 255;
   return a;
@@ -2768,7 +2768,7 @@ $$
   .ls .b, .ls .p { font-size: 15px; }
 </style>
 <div class="ls" role="img" aria-label="左：三个点和拟合出的直线，三段误差是 −1/6、1/3、−1/6；右：b 垂直投到列空间上，垂足是 Ax̂">
-  <div><svg viewBox="10 12 216 200" xmlns="http://www.w3.org/2000/svg" font-family="Inter Variable, sans-serif">
+  <div><svg viewBox="10 12 216 200" xmlns="http://www.w3.org/2000/svg" font-family="var(--font-sans)">
     <path d="M40 190 H220 M40 190 V20" stroke="var(--rule-strong)" stroke-width="1.2" fill="none" />
     <g fill="var(--faint)" font-size="11" text-anchor="middle">
       <text x="40" y="206">0</text><text x="100" y="206">1</text><text x="160" y="206">2</text>
@@ -2785,7 +2785,7 @@ $$
     <span class="end" style="left: 38.4%; top: 37%">$\frac13$</span>
     <span style="left: 73.6%; top: 32%">$-\frac16$</span>
   </div>
-  <div><svg viewBox="294 24 302 164" xmlns="http://www.w3.org/2000/svg" font-family="Inter Variable, sans-serif">
+  <div><svg viewBox="294 24 302 164" xmlns="http://www.w3.org/2000/svg" font-family="var(--font-sans)">
     <path d="M300 180 L520 180 L590 110 L370 110 Z" fill="var(--accent-soft)" stroke="var(--accent)" stroke-width="1.2" />
     <text x="318" y="172" font-size="12" fill="var(--accent-ink)">列空间</text>
     <path d="M380 160 L482 137" stroke="var(--accent)" stroke-width="2.4" stroke-linecap="round" />
@@ -2921,7 +2921,7 @@ function name(tex, x, y, color, shift = '-50%, -50%') {
 }
 function text(s, at, color, dx = 6, dy = -6) {
   const [x, y] = P(at);
-  ctx.fillStyle = color; ctx.font = '12px Inter Variable, sans-serif'; ctx.fillText(s, x + dx, y + dy);
+  ctx.fillStyle = color; ctx.font = "12px 'EB Garamond Variable', sans-serif"; ctx.fillText(s, x + dx, y + dy);
 }
 
 function draw() {

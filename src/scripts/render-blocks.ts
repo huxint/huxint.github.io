@@ -1,4 +1,5 @@
-import interFont from '@fontsource-variable/inter/files/inter-latin-opsz-normal.woff2?url';
+import garamondFont from '@fontsource-variable/eb-garamond/files/eb-garamond-latin-wght-normal.woff2?url';
+import garamondItalicFont from '@fontsource-variable/eb-garamond/files/eb-garamond-latin-wght-italic.woff2?url';
 import monoFont from '@fontsource-variable/jetbrains-mono/files/jetbrains-mono-latin-wght-normal.woff2?url';
 import mathMainFont from 'katex/dist/fonts/KaTeX_Main-Regular.woff2?url';
 import mathItalicFont from 'katex/dist/fonts/KaTeX_Math-Italic.woff2?url';
@@ -14,15 +15,31 @@ const figures = [
 
 if (figures.length > 0) {
   const fontUrl = (url: string) => new URL(url, location.href).href;
+  const garamondExtra =
+    'size-adjust:112%;unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-2013,U+2015-2017,U+201A-201B,U+201E-2025,U+2027-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;';
   const fontFace = (
     family: string,
     weight: string,
     style: string,
     url: string,
+    extra = '',
   ) =>
-    `@font-face{font-family:'${family}';font-weight:${weight};font-style:${style};font-display:swap;src:url('${fontUrl(url)}') format('woff2')}`;
+    `@font-face{font-family:'${family}';font-weight:${weight};font-style:${style};font-display:swap;${extra}src:url('${fontUrl(url)}') format('woff2')}`;
   const uiFonts =
-    fontFace('Inter Variable', '100 900', 'normal', interFont) +
+    fontFace(
+      'EB Garamond Variable',
+      '400 800',
+      'normal',
+      garamondFont,
+      garamondExtra,
+    ) +
+    fontFace(
+      'EB Garamond Variable',
+      '400 800',
+      'italic',
+      garamondItalicFont,
+      garamondExtra,
+    ) +
     fontFace('JetBrains Mono Variable', '100 800', 'normal', monoFont);
   // Non-math frames still get KaTeX_Main/Math for SVG/MathML labels; math frames
   // inherit all 20 KaTeX faces directly from the shared katex stylesheet.

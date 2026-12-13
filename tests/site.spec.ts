@@ -168,3 +168,62 @@ test('主题色跟随当前主题', async ({ page }) => {
   await page.reload();
   await expect(themeColor).toHaveAttribute('content', '#161619');
 });
+
+test('内置英文字体使用本地打包的 EB Garamond 并作用于正文与图示块', async ({
+  page,
+}) => {
+  await page.goto('/');
+  const preload = page.locator('link[rel="preload"][as="font"]');
+  await expect(preload).toHaveAttribute(
+    'href',
+    /^\/_astro\/eb-garamond-latin-wght-normal\..+\.woff2$/,
+  );
+
+  await page.evaluate(() => document.fonts.ready);
+  const bodyFont = await page.evaluate(
+    () => getComputedStyle(document.body).fontFamily,
+  );
+  expect(bodyFont).toMatch(/^["']?EB Garamond Variable["']?,/);
+
+  const loadedNormal = await page.evaluate(() =>
+    [...document.fonts].some(
+      (font) =>
+        font.family.replace(/^['"]|['"]$/g, '') === 'EB Garamond Variable' &&
+        font.style === 'normal' &&
+        font.status === 'loaded',
+    ),
+  );
+  expect(loadedNormal).toBe(true);
+
+  const loadedItalic = await page.evaluate(async () => {
+    const faces = await document.fonts.load(
+      'italic 16px "EB Garamond Variable"',
+      'Garamond',
+    );
+    return faces.some(
+      (font) =>
+        font.family.replace(/^['"]|['"]$/g, '') === 'EB Garamond Variable' &&
+        font.style === 'italic' &&
+        font.status === 'loaded',
+    );
+  });
+  expect(loadedItalic).toBe(true);
+
+  await page.goto('/posts/reader/');
+  const frame = page
+    .locator('.render-block', { hasText: 'Fixture plain frame' })
+    .frameLocator('iframe');
+  await expect
+    .poll(() =>
+      frame
+        .locator('body')
+        .evaluate(() =>
+          [...document.fonts].some(
+            (font) =>
+              font.family.replace(/^['"]|['"]$/g, '') ===
+                'EB Garamond Variable' && font.status === 'loaded',
+          ),
+        ),
+    )
+    .toBe(true);
+});
