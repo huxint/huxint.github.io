@@ -140,9 +140,11 @@ function eyePatch(part: 'globe' | 'upper' | 'lower') {
   return geometry;
 }
 
+import type { EyeSocketTransform } from './gorilla-sculpt';
+
 export function addEyes(
   head: Group,
-  faceDepth: (x: number, y: number) => number,
+  eyeSockets: readonly [EyeSocketTransform, EyeSocketTransform],
 ) {
   const map = eyeMap();
   const cornea = new MeshStandardMaterial({ map, roughness: 0.42 });
@@ -154,19 +156,10 @@ export function addEyes(
   const upper = eyePatch('upper');
   const lower = eyePatch('lower');
   const lids: Mesh[] = [];
-  for (const side of [-1, 1]) {
+  for (const transform of eyeSockets) {
     const socket = new Group();
-    const x = side * 0.309;
-    const y = 0.147 + side * 0.008;
-    const slope = (faceDepth(x + 0.01, y) - faceDepth(x - 0.01, y)) / 0.02;
-    const verticalSlope =
-      (faceDepth(x, y + 0.01) - faceDepth(x, y - 0.01)) / 0.02;
-    socket.position.set(x, y, faceDepth(x, y) - 0.042);
-    socket.rotation.set(
-      Math.atan(verticalSlope),
-      -Math.atan(slope),
-      side * 0.045,
-    );
+    socket.position.set(...transform.position);
+    socket.rotation.set(...transform.rotation);
     socket.add(new Mesh(globe, cornea));
     for (const shape of [upper, lower]) {
       const lid = new Mesh(shape, skin);

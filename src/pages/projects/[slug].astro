@@ -21,7 +21,21 @@ const { project } = Astro.props;
 <BaseLayout
   title={project.name}
   description={`${project.owner}/${project.name} 的项目 README。`}
+  renderExpect="#readme-header"
 >
+  <Fragment slot="head">
+    <link
+      rel="preconnect"
+      href="https://raw.githubusercontent.com"
+      crossorigin
+    />
+    <script is:inline define:vars={{ readmeUrl: project.readme }}>
+      window.__readmeFetch = {
+        url: readmeUrl,
+        promise: fetch(readmeUrl, { cache: 'no-cache' }).catch(() => null),
+      };
+    </script>
+  </Fragment>
   <main class="page readme-page" id="main">
     <div class="readme-info">
       <a class="back-link" href="/projects/">← 所有项目</a>
@@ -32,7 +46,7 @@ const { project } = Astro.props;
         >
       </p>
     </div>
-    <h1 class="page-title">
+    <h1 class="page-title" id="readme-header">
       <span class="project-title-target">{project.name}</span>
     </h1>
     <section

@@ -26,6 +26,22 @@ function applyTheme(theme: string): void {
 }
 
 applyTheme(document.documentElement.dataset.theme!);
+if ((document as Document & { prerendering?: boolean }).prerendering) {
+  document.addEventListener(
+    'prerenderingchange',
+    () => {
+      const preference = storedTheme();
+      applyTheme(
+        preference === 'light' || preference === 'dark'
+          ? preference
+          : systemTheme.matches
+            ? 'dark'
+            : 'light',
+      );
+    },
+    { once: true },
+  );
+}
 
 themeButton?.addEventListener('click', () => {
   const theme =

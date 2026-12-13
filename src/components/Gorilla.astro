@@ -12,6 +12,7 @@ import Icon from './Icon.astro';
       height="640"
       alt="一只微微歪头、双手撑地的灰色小猩猩"
       fetchpriority="high"
+      decoding="async"
     />
     <canvas
       class="gorilla-canvas"
@@ -61,26 +62,50 @@ import Icon from './Icon.astro';
     visibility.disconnect();
     try {
       const { mountGorilla } = await import('../scripts/gorilla-scene');
-      mountGorilla(avatar);
+      await mountGorilla(avatar);
     } catch {
       avatar.dataset.state = 'fallback';
     }
   };
-  // Keep initial paint free of Three.js/WebGL work; upgrade when idle or interacted with.
-  for (const event of ['pointerenter', 'pointerdown', 'focusin'] as const) {
-    avatar.addEventListener(event, start, { once: true, passive: true });
-  }
+  let idleTimer = 0;
+  const scheduleIdle = () => {
+    if (started) return;
+    clearTimeout(idleTimer);
+    // Give visitors a brief window to click straight into an article before
+    // spinning up WebGL/Three.js; interacting with the gorilla starts immediately.
+    idleTimer = window.setTimeout(() => {
+      if (started) return;
+      if ('requestIdleCallback' in window)
+        requestIdleCallback(() => void start(), { timeout: 1500 });
+      else void start();
+    }, 1200);
+  };
+  const startWhenReady = () => {
+    if (document.readyState === 'complete') scheduleIdle();
+    else window.addEventListener('load', scheduleIdle, { once: true });
+  };
+  // Keep initial paint and speculative prerenders free of Three.js/WebGL work.
+  const arm = () => {
+    for (const event of ['pointerenter', 'pointerdown', 'focusin'] as const) {
+      avatar.addEventListener(event, start, { once: true, passive: true });
+    }
+    visibility.observe(avatar);
+  };
+  window.addEventListener('pageswap', () => clearTimeout(idleTimer));
+  window.addEventListener('pagehide', () => clearTimeout(idleTimer));
   const visibility = new IntersectionObserver(
     ([entry]) => {
       if (!entry.isIntersecting) return;
       visibility.disconnect();
-      if ('requestIdleCallback' in window)
-        requestIdleCallback(start, { timeout: 1000 });
-      else setTimeout(start, 120);
+      startWhenReady();
     },
     { rootMargin: '120px' },
   );
-  visibility.observe(avatar);
+  if ((document as Document & { prerendering?: boolean }).prerendering) {
+    document.addEventListener('prerenderingchange', arm, { once: true });
+  } else {
+    arm();
+  }
 </script>
 
 <style>

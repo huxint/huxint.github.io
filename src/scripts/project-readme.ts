@@ -1,7 +1,3 @@
-import DOMPurify from 'dompurify';
-import GithubSlugger from 'github-slugger';
-import { marked } from 'marked';
-
 const root = document.querySelector<HTMLElement>('[data-project-readme]')!;
 const body = root.querySelector<HTMLElement>('[data-readme-body]')!;
 const status = root.querySelector<HTMLElement>('[data-readme-status]')!;
@@ -10,7 +6,20 @@ const retry = root.querySelector<HTMLButtonElement>('[data-readme-retry]')!;
 const repository = root.dataset.repository!;
 const readmeUrl = root.dataset.readmeUrl!;
 
-function render(markdown: string) {
+interface EarlyFetch {
+  url: string;
+  promise: Promise<Response | null>;
+}
+
+const parsersPromise = Promise.all([
+  import('dompurify'),
+  import('github-slugger'),
+  import('marked'),
+]);
+
+async function render(markdown: string) {
+  const [{ default: DOMPurify }, { default: GithubSlugger }, { marked }] =
+    await parsersPromise;
   const fragment = DOMPurify.sanitize(
     marked.parse(markdown, { async: false }),
     {
@@ -45,6 +54,7 @@ function render(markdown: string) {
     });
   fragment.querySelectorAll<HTMLImageElement>('img').forEach((image) => {
     image.loading = 'lazy';
+    image.decoding = 'async';
   });
   fragment.querySelectorAll('table').forEach((table) => {
     const scroll = document.createElement('div');
@@ -66,14 +76,23 @@ function render(markdown: string) {
   }
 }
 
-async function loadReadme() {
+async function loadReadme(useEarly = false) {
   root.setAttribute('aria-busy', 'true');
   status.hidden = false;
   error.hidden = true;
   try {
-    const response = await fetch(readmeUrl, { cache: 'no-cache' });
-    if (!response.ok) throw new Error(`README: ${response.status}`);
-    render(await response.text());
+    const host = window as Window & { __readmeFetch?: EarlyFetch };
+    const early =
+      useEarly && host.__readmeFetch?.url === readmeUrl
+        ? host.__readmeFetch.promise
+        : undefined;
+    delete host.__readmeFetch;
+    const response = early
+      ? await early
+      : await fetch(readmeUrl, { cache: 'no-cache' });
+    if (!response || !response.ok)
+      throw new Error(`README: ${response?.status ?? 'network'}`);
+    await render(await response.text());
   } catch {
     error.hidden = false;
   } finally {
@@ -82,5 +101,5 @@ async function loadReadme() {
   }
 }
 
-retry.addEventListener('click', loadReadme);
-void loadReadme();
+retry.addEventListener('click', () => void loadReadme(false));
+void loadReadme(true);

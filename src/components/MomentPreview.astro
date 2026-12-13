@@ -12,8 +12,9 @@ import {
 
 interface Props {
   moment: Moment;
+  eager?: boolean;
 }
-const { moment } = Astro.props;
+const { moment, eager = false } = Astro.props;
 const { date, location, draft } = moment.data;
 const { images, photos, videos } = momentMedia(moment);
 const media = [photos && `${photos} 张照片`, videos && `${videos} 段视频`]
@@ -36,7 +37,7 @@ const media = [photos && `${photos} 张照片`, videos && `${videos} 段视频`]
     {
       images.length > 0 && (
         <div class="moment-preview-prints">
-          {images.slice(0, 3).map((image) => (
+          {images.slice(0, 3).map((image, index) => (
             <Image
               src={image}
               alt=""
@@ -44,7 +45,9 @@ const media = [photos && `${photos} 张照片`, videos && `${videos} 段视频`]
               widths={[240, 360, 480]}
               sizes="(max-width: 720px) 32vw, 236px"
               format="webp"
-              loading="lazy"
+              loading={eager ? 'eager' : 'lazy'}
+              decoding="async"
+              fetchpriority={eager && index === 0 ? 'high' : undefined}
             />
           ))}
         </div>

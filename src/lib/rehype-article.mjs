@@ -366,8 +366,20 @@ export function rehypeArticle() {
       delete image.properties.title;
       image.properties.loading = 'lazy';
       image.properties.decoding = 'async';
+      const alt = String(image.properties.alt ?? '');
       node.tagName = 'figure';
       node.properties = { className: ['article-image'] };
+      node.children = [
+        h(
+          'button',
+          {
+            type: 'button',
+            className: ['image-trigger'],
+            ariaLabel: alt ? `放大图片：${alt}` : '放大图片',
+          },
+          [image],
+        ),
+      ];
 
       if (caption) {
         node.children.push(h('figcaption', {}, [textNode(String(caption))]));

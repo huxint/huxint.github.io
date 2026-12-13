@@ -182,10 +182,12 @@
 .toc-track {
   position: absolute;
   top: 6px;
+  bottom: 6px;
   left: 2px;
   width: 1px;
-  height: 0;
   background: color-mix(in srgb, var(--accent) 48%, transparent);
+  transform: scaleY(0);
+  transform-origin: top;
   pointer-events: none;
 }
 .toc-indicator {

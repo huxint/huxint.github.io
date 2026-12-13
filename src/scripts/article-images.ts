@@ -1,4 +1,4 @@
-import { openViewer, type ViewerImage } from './image-viewer';
+import type { ViewerImage } from './image-viewer';
 
 // Every figure opens in the viewer, which then steps through all of them.
 const figures = [...document.querySelectorAll<HTMLElement>('.article-image')];
@@ -13,15 +13,18 @@ function viewerImage(figure: HTMLElement): ViewerImage {
   };
 }
 
-figures.forEach((figure, position) => {
-  const image = figure.querySelector('img')!;
-  const trigger = document.createElement('button');
-  trigger.type = 'button';
-  trigger.className = 'image-trigger';
-  trigger.setAttribute('aria-label', `放大图片：${image.alt}`);
-  image.before(trigger);
-  trigger.append(image);
-  trigger.addEventListener('click', () =>
-    openViewer(figures.map(viewerImage), position),
-  );
-});
+if (figures.length > 0) {
+  const prose = figures[0].closest('.prose') ?? document;
+  prose.addEventListener('click', (event) => {
+    const trigger = (event.target as Element | null)?.closest(
+      '.article-image .image-trigger',
+    );
+    if (!trigger) return;
+    const figure = trigger.closest<HTMLElement>('.article-image');
+    const position = figure ? figures.indexOf(figure) : -1;
+    if (position < 0) return;
+    void import('./image-viewer').then(({ openViewer }) => {
+      openViewer(figures.map(viewerImage), position);
+    });
+  });
+}

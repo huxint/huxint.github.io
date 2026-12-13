@@ -8,23 +8,61 @@
 // clipboard, in $…$ and $$…$$, instead of the scattered glyphs.
 import 'katex/contrib/copy-tex';
 
+interface DisplayEntry {
+  kind: 'display';
+  math: HTMLElement;
+  target: HTMLElement;
+  html: HTMLElement | null;
+  tag: HTMLElement | null;
+  fittedAt: number;
+}
+
+interface InlineEntry {
+  kind: 'inline';
+  math: HTMLElement;
+  katex: HTMLElement;
+  container: HTMLElement | null;
+  fittedAt: number;
+}
+
+type MathEntry = DisplayEntry | InlineEntry;
+
 const proseBlocks = [...document.querySelectorAll<HTMLElement>('.prose')];
-const displayEntries = [
-  ...document.querySelectorAll<HTMLElement>('.prose .katex-display'),
-].map((math) => {
+const entryByElement = new WeakMap<Element, MathEntry>();
+const allEntries: MathEntry[] = [];
+
+for (const math of document.querySelectorAll<HTMLElement>(
+  '.prose .katex-display',
+)) {
   const katex = math.querySelector<HTMLElement>(':scope > .katex')!;
   const body = math.querySelector<HTMLElement>('.math-body');
   const html = body?.parentElement ?? null;
   const tag = html?.querySelector<HTMLElement>(':scope > .tag') ?? null;
-  return { math, target: body ?? katex, html, tag };
-});
-const inlineEntries = [
-  ...document.querySelectorAll<HTMLElement>('.prose .math-inline'),
-].map((math) => ({
-  math,
-  katex: math.querySelector<HTMLElement>(':scope > .katex')!,
-  container: null as HTMLElement | null,
-}));
+  const entry: DisplayEntry = {
+    kind: 'display',
+    math,
+    target: body ?? katex,
+    html,
+    tag,
+    fittedAt: -1,
+  };
+  entryByElement.set(math, entry);
+  allEntries.push(entry);
+}
+
+for (const math of document.querySelectorAll<HTMLElement>(
+  '.prose .math-inline',
+)) {
+  const entry: InlineEntry = {
+    kind: 'inline',
+    math,
+    katex: math.querySelector<HTMLElement>(':scope > .katex')!,
+    container: null,
+    fittedAt: -1,
+  };
+  entryByElement.set(math, entry);
+  allEntries.push(entry);
+}
 
 const BLOCK_TAGS = new Set([
   'P',
@@ -46,6 +84,9 @@ const BLOCK_TAGS = new Set([
 ]);
 
 let mathFrame = 0;
+let layoutEpoch = 1;
+let fontsReady = document.fonts.status === 'loaded';
+const visibleEntries = new Set<MathEntry>();
 
 function zoomToFit(katex: HTMLElement, availableWidth: number): void {
   // Font metrics change in steps at smaller zoom levels, so remeasure each reduction.
@@ -63,24 +104,39 @@ function zoomToFit(katex: HTMLElement, availableWidth: number): void {
   }
 }
 
-function fitMath(): void {
-  // Phase 1: reset only formulas that were previously scaled or promoted.
-  for (const { target } of displayEntries) {
+function fitVisibleMath(): void {
+  mathFrame = 0;
+  if (!fontsReady || visibleEntries.size === 0) return;
+
+  const displayBatch: DisplayEntry[] = [];
+  const inlineBatch: InlineEntry[] = [];
+  for (const entry of visibleEntries) {
+    if (entry.fittedAt === layoutEpoch) continue;
+    entry.fittedAt = layoutEpoch;
+    if (entry.kind === 'display') displayBatch.push(entry);
+    else inlineBatch.push(entry);
+  }
+  if (!displayBatch.length && !inlineBatch.length) return;
+
+  // Phase 1: reset only formulas in this batch that were previously scaled or promoted.
+  for (const { target } of displayBatch) {
     if (target.style.getPropertyValue('--math-zoom'))
       target.style.removeProperty('--math-zoom');
   }
-  for (const { math, katex } of inlineEntries) {
+  for (const { math, katex } of inlineBatch) {
     if (math.classList.contains('math-inline-block'))
       math.classList.remove('math-inline-block');
     if (katex.style.getPropertyValue('--math-zoom'))
       katex.style.removeProperty('--math-zoom');
   }
 
-  // Phase 2: read all dimensions in a single layout pass.
+  // Phase 2: read dimensions of only near-viewport formulas so offscreen
+  // content-visibility:auto subtrees remain skipped during initial load.
   const displayOverflow: { target: HTMLElement; available: number }[] = [];
   let displayPadding: number | undefined;
   let numberedGap: number | undefined;
-  for (const { math, target, html, tag } of displayEntries) {
+  for (const { math, target, html, tag } of displayBatch) {
+    if (math.offsetParent === null) continue;
     let available: number;
     if (html && tag) {
       numberedGap ??= parseFloat(getComputedStyle(html).columnGap);
@@ -94,6 +150,7 @@ function fitMath(): void {
       }
       available = math.clientWidth - displayPadding;
     }
+    if (available <= 0) continue;
     const width = Math.max(
       target.scrollWidth,
       target.getBoundingClientRect().width,
@@ -103,7 +160,8 @@ function fitMath(): void {
 
   const inlineOverflow: { math: HTMLElement; katex: HTMLElement }[] = [];
   const containerWidths = new Map<HTMLElement, number>();
-  for (const entry of inlineEntries) {
+  for (const entry of inlineBatch) {
+    if (entry.math.offsetParent === null) continue;
     if (!entry.container) {
       let container = entry.math.parentElement!;
       while (
@@ -118,7 +176,10 @@ function fitMath(): void {
       containerWidth = entry.container.clientWidth;
       containerWidths.set(entry.container, containerWidth);
     }
-    if (entry.katex.getBoundingClientRect().width > containerWidth + 0.5)
+    if (
+      containerWidth > 0 &&
+      entry.katex.getBoundingClientRect().width > containerWidth + 0.5
+    )
       inlineOverflow.push({ math: entry.math, katex: entry.katex });
   }
 
@@ -129,34 +190,61 @@ function fitMath(): void {
     math.classList.add('math-inline-block');
   for (const { math, katex } of inlineOverflow)
     zoomToFit(katex, math.clientWidth);
-
-  mathFrame = 0;
 }
 
 function scheduleMathFit(): void {
-  if (mathFrame) return;
-  mathFrame = requestAnimationFrame(fitMath);
+  if (mathFrame || !fontsReady) return;
+  mathFrame = requestAnimationFrame(fitVisibleMath);
 }
 
-if (displayEntries.length || inlineEntries.length) {
-  if (document.fonts.status === 'loaded') scheduleMathFit();
-  else void document.fonts.ready.then(scheduleMathFit);
-  window.addEventListener('resize', scheduleMathFit, { passive: true });
-  window.addEventListener('pageshow', scheduleMathFit);
+function invalidateAndRefit(): void {
+  layoutEpoch += 1;
+  scheduleMathFit();
+}
+
+if (allEntries.length > 0) {
+  const intersectionObserver = new IntersectionObserver(
+    (records) => {
+      let added = false;
+      for (const record of records) {
+        const entry = entryByElement.get(record.target);
+        if (!entry) continue;
+        if (record.isIntersecting) {
+          visibleEntries.add(entry);
+          if (entry.fittedAt !== layoutEpoch) added = true;
+        } else {
+          visibleEntries.delete(entry);
+        }
+      }
+      if (added) scheduleMathFit();
+    },
+    { rootMargin: '1200px 0px' },
+  );
+  for (const entry of allEntries) intersectionObserver.observe(entry.math);
+
+  if (!fontsReady) {
+    void document.fonts.ready.then(() => {
+      fontsReady = true;
+      invalidateAndRefit();
+    });
+  }
+
+  window.addEventListener('resize', invalidateAndRefit, { passive: true });
+  window.addEventListener('pageshow', (event) => {
+    if (event.persisted) invalidateAndRefit();
+  });
 
   const knownWidths = new WeakMap<HTMLElement, number>();
-  const observer = new ResizeObserver((entries) => {
+  const resizeObserver = new ResizeObserver((entries) => {
     let widthChanged = false;
     for (const entry of entries) {
       const prose = entry.target as HTMLElement;
-      if (knownWidths.get(prose) === prose.clientWidth) continue;
-      knownWidths.set(prose, prose.clientWidth);
-      widthChanged = true;
+      const width = Math.round(entry.contentRect.width);
+      const prev = knownWidths.get(prose);
+      knownWidths.set(prose, width);
+      if (prev !== undefined && prev !== width) widthChanged = true;
     }
-    if (widthChanged) scheduleMathFit();
+    if (widthChanged) invalidateAndRefit();
   });
-  for (const prose of proseBlocks) {
-    knownWidths.set(prose, prose.clientWidth);
-    observer.observe(prose);
-  }
+  for (const prose of proseBlocks) resizeObserver.observe(prose);
 }

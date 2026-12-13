@@ -7,6 +7,7 @@ interface SearchResult {
   data(): Promise<ResultContent>;
 }
 interface SearchIndex {
+  init?: () => Promise<void>;
   search(query: string): Promise<{ results: SearchResult[] }>;
 }
 
@@ -17,6 +18,25 @@ const list = document.querySelector<HTMLOListElement>('.search-results')!;
 const moreButton = document.querySelector<HTMLButtonElement>('.more-results')!;
 const indexPath = '/pagefind/pagefind.js';
 const pageSize = 10;
+
+function loadIndex(): Promise<SearchIndex> {
+  return (indexPromise ??= import(
+    /* @vite-ignore */ indexPath
+  ) as Promise<SearchIndex>);
+}
+
+function warmIndex(): void {
+  if (
+    indexPromise ||
+    (document as Document & { prerendering?: boolean }).prerendering
+  )
+    return;
+  void loadIndex()
+    .then((index) => index.init?.())
+    .catch(() => {
+      indexPromise = undefined;
+    });
+}
 let indexPromise: Promise<SearchIndex> | undefined;
 let requestId = 0;
 let debounceTimer: ReturnType<typeof setTimeout>;
@@ -86,10 +106,7 @@ async function search(): Promise<void> {
 
   searchStatus.textContent = '正在查找…';
   try {
-    indexPromise ??= import(
-      /* @vite-ignore */ indexPath
-    ) as Promise<SearchIndex>;
-    const index = await indexPromise;
+    const index = await loadIndex();
     const response = await index.search(query);
     if (id !== requestId) return;
     results = response.results;
@@ -120,7 +137,7 @@ function scheduleSearch(): void {
     return;
   }
   searchStatus.textContent = '正在查找…';
-  debounceTimer = setTimeout(() => void search(), 180);
+  debounceTimer = setTimeout(() => void search(), 120);
 }
 
 input.addEventListener('compositionstart', () => {
@@ -145,9 +162,15 @@ moreButton.addEventListener('click', () => {
   });
 });
 
+input.addEventListener('focus', warmIndex, { once: true });
 input.value = new URL(location.href).searchParams.get('q') ?? '';
 if (input.value.trim()) void search();
-// With a keyboard at hand the page is ready to type into. On touch screens
-// focusing would raise the keyboard over the page.
-else if (matchMedia('(hover: hover) and (pointer: fine)').matches)
-  input.focus({ preventScroll: true });
+else {
+  // With a keyboard at hand the page is ready to type into. On touch screens
+  // focusing would raise the keyboard over the page.
+  if (matchMedia('(hover: hover) and (pointer: fine)').matches)
+    input.focus({ preventScroll: true });
+  if ('requestIdleCallback' in window)
+    requestIdleCallback(warmIndex, { timeout: 1000 });
+  else setTimeout(warmIndex, 150);
+}

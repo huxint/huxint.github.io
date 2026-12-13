@@ -66,9 +66,10 @@ const calendar = await getContributionCalendar('huxint');
 <BaseLayout
   title="关于我"
   description="huxint，江西师范大学人工智能专业本科生。"
+  renderExpect="#about-intro"
 >
   <main class="page" id="main">
-    <header class="about-intro">
+    <header class="about-intro" id="about-intro">
       <div class="intro-text">
         <h1 class="hero-title">{site.name}<span>.</span></h1>
         <a class="school" href="https://www.jxnu.edu.cn/">
@@ -83,6 +84,8 @@ const calendar = await getContributionCalendar('huxint');
           width="640"
           height="640"
           alt="一只微微歪头、双手撑地的灰色小猩猩"
+          fetchpriority="high"
+          decoding="async"
         />
       </div>
     </header>

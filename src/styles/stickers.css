@@ -23,6 +23,10 @@
   padding-block: 20px 12px;
   border-top: 1px solid var(--rule);
 }
+.sticker-group:nth-of-type(n + 3) {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 320px;
+}
 .sticker-group .rail {
   position: sticky;
   top: calc(var(--header-height) + 24px);

@@ -241,41 +241,6 @@ const firstSection = sections[0];
       </div>
     </header>
     <nav class="toc-sheet-body" aria-label="移动端文章目录" data-toc-sheet-body>
-      <ol class="mobile-toc-list">
-        {
-          sections.map((section) => (
-            <li class="mobile-toc-group" data-toc-group={section.id}>
-              <div class="mobile-toc-row">
-                <span class="toc-num" aria-hidden="true">
-                  {section.num}
-                </span>
-                <a
-                  href={`#${section.id}`}
-                  data-toc-link
-                  data-toc-section={section.id}
-                >
-                  {section.text}
-                </a>
-              </div>
-              {section.children.length > 0 && (
-                <ol class="mobile-toc-sublist">
-                  {section.children.map((child) => (
-                    <li class="toc-nested">
-                      <a
-                        href={`#${child.id}`}
-                        data-toc-link
-                        data-toc-section={section.id}
-                      >
-                        {child.text}
-                      </a>
-                    </li>
-                  ))}
-                </ol>
-              )}
-            </li>
-          ))
-        }
-      </ol>
     </nav>
   </div>
 </dialog>

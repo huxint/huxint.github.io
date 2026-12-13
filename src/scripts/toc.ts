@@ -53,15 +53,17 @@ export function initArticleToc(): void {
   );
   const footer = document.querySelector<HTMLElement>('.post-footer');
 
-  const entries: TocEntry[] = [
-    ...document.querySelectorAll<HTMLAnchorElement>('[data-toc-link]'),
-  ].map((link) => ({
+  const toEntry = (link: HTMLAnchorElement, inSidebar: boolean): TocEntry => ({
     link,
     id: decodeURIComponent(link.hash.slice(1)),
     sectionId:
       link.dataset.tocSection ?? decodeURIComponent(link.hash.slice(1)),
-    inSidebar: Boolean(sidebar?.contains(link)),
-  }));
+    inSidebar,
+  });
+
+  const entries: TocEntry[] = [
+    ...document.querySelectorAll<HTMLAnchorElement>('[data-toc-link]'),
+  ].map((link) => toEntry(link, Boolean(sidebar?.contains(link))));
 
   const headingIds = [...new Set(entries.map(({ id }) => id))];
   const headings = headingIds
@@ -110,10 +112,12 @@ export function initArticleToc(): void {
     fabRing.style.strokeDashoffset = `${RING_CIRCUMFERENCE}`;
   }
 
-  let scrollInset = readScrollInset();
+  let scrollInset = 84;
+  let insetDirty = true;
   let articleTop = 0;
   let articleHeight = 1;
   let articleBottom = 1;
+  let trackHeight = 1;
   let mobileTocBottom = -1;
   let footerTop = Infinity;
   let activeId: string | undefined;
@@ -122,38 +126,58 @@ export function initArticleToc(): void {
   let layoutDirty = true;
   let headerPassed = false;
   let footerVisible = false;
+  let sheetPopulated = false;
   let lastTelemetry = '';
   let lastFabPct = '';
   let lastSidebarScrolled: boolean | undefined;
   let lastIndicatorId: string | undefined;
-  let lastTrailHeight = '';
+  let lastTrailScale = '';
   const lastChapterFills = new Array<string>(chapters.length).fill('');
   const lastSegmentStates = new Array<string>(chapters.length).fill('');
+  const lastFlexWeights = new Array<string>(chapters.length).fill('');
 
   function readScrollInset(): number {
-    return parseFloat(
+    const parsed = parseFloat(
       getComputedStyle(document.documentElement).scrollPaddingTop,
     );
+    return Number.isFinite(parsed) ? parsed : 84;
   }
 
-  function measureSidebarMetrics(): void {
+  function readSidebarMetrics(): void {
     sidebarMetrics.clear();
     if (!list) return;
-    const listTop = list.getBoundingClientRect().top;
+    const listRect = list.getBoundingClientRect();
+    trackHeight = Math.max(1, listRect.height - 12);
     for (const [id, link] of sidebarLinkById) {
       const rect = link.getBoundingClientRect();
       if (rect.height) {
         sidebarMetrics.set(id, {
-          y: rect.top - listTop,
+          y: rect.top - listRect.top,
           h: Math.max(16, rect.height),
         });
       }
     }
     lastIndicatorId = undefined;
+    lastTrailScale = '';
   }
 
+  function updateScrollFades(): void {
+    if (!scrollBox) return;
+    const hasTop = scrollBox.scrollTop > 4;
+    const hasBottom =
+      scrollBox.scrollTop + scrollBox.clientHeight < scrollBox.scrollHeight - 4;
+    scrollBox.classList.toggle('has-top-fade', hasTop);
+    scrollBox.classList.toggle('has-bottom-fade', hasBottom);
+  }
+
+  // Strictly separate layout reads from style writes so a single layout pass suffices.
   function measureChapters(): void {
     layoutDirty = false;
+    if (insetDirty) {
+      scrollInset = readScrollInset();
+      insetDirty = false;
+    }
+
     const articleRect = article!.getBoundingClientRect();
     articleTop = articleRect.top + scrollY;
     articleHeight = articleRect.height;
@@ -174,6 +198,15 @@ export function initArticleToc(): void {
       ? footer.getBoundingClientRect().top + scrollY
       : Infinity;
 
+    readSidebarMetrics();
+
+    const hasTopFade = scrollBox ? scrollBox.scrollTop > 4 : false;
+    const hasBottomFade = scrollBox
+      ? scrollBox.scrollTop + scrollBox.clientHeight <
+        scrollBox.scrollHeight - 4
+      : false;
+
+    // Write phase after all geometry reads finish.
     if (chapters.length) {
       for (let i = 0; i < chapters.length; i++) {
         chapters[i].top = topById.get(chapters[i].id) ?? articleTop;
@@ -185,26 +218,24 @@ export function initArticleToc(): void {
         chapters[i].bottom = Math.max(chapters[i].top + 120, nextTop);
         totalHeight += chapters[i].bottom - chapters[i].top;
       }
-      for (const chapter of chapters) {
+      for (let i = 0; i < chapters.length; i++) {
+        const chapter = chapters[i];
         if (!chapter.segment) continue;
         const weight = Math.max(
           0.04,
           (chapter.bottom - chapter.top) / Math.max(1, totalHeight),
-        );
-        chapter.segment.style.flexGrow = weight.toFixed(4);
+        ).toFixed(4);
+        if (weight !== lastFlexWeights[i]) {
+          lastFlexWeights[i] = weight;
+          chapter.segment.style.flexGrow = weight;
+        }
       }
     }
 
-    measureSidebarMetrics();
-  }
-
-  function updateScrollFades(): void {
-    if (!scrollBox) return;
-    const hasTop = scrollBox.scrollTop > 4;
-    const hasBottom =
-      scrollBox.scrollTop + scrollBox.clientHeight < scrollBox.scrollHeight - 4;
-    scrollBox.classList.toggle('has-top-fade', hasTop);
-    scrollBox.classList.toggle('has-bottom-fade', hasBottom);
+    if (scrollBox) {
+      scrollBox.classList.toggle('has-top-fade', hasTopFade);
+      scrollBox.classList.toggle('has-bottom-fade', hasBottomFade);
+    }
   }
 
   function positionIndicator(
@@ -221,10 +252,17 @@ export function initArticleToc(): void {
       indicator.style.opacity = '1';
     }
     if (track) {
-      const trailHeight = `${Math.max(0, metrics.y + metrics.h * chapterFraction).toFixed(1)}px`;
-      if (trailHeight !== lastTrailHeight) {
-        lastTrailHeight = trailHeight;
-        track.style.height = trailHeight;
+      const ratio = Math.min(
+        1,
+        Math.max(
+          0,
+          (metrics.y + metrics.h * chapterFraction - 6) / trackHeight,
+        ),
+      );
+      const scale = ratio.toFixed(4);
+      if (scale !== lastTrailScale) {
+        lastTrailScale = scale;
+        track.style.transform = `scaleY(${scale})`;
       }
     }
   }
@@ -260,6 +298,51 @@ export function initArticleToc(): void {
     fab.tabIndex = show ? 0 : -1;
   }
 
+  function syncGroupStates(
+    groups: Iterable<HTMLElement>,
+    activeSectionIdx: number,
+  ): void {
+    for (const group of groups) {
+      const gid = group.dataset.tocGroup!;
+      const idx = chapterIndexById.get(gid) ?? 0;
+      const nextState =
+        idx < activeSectionIdx
+          ? 'read'
+          : idx === activeSectionIdx
+            ? 'active'
+            : 'upcoming';
+      if (group.dataset.state !== nextState) group.dataset.state = nextState;
+    }
+  }
+
+  function populateSheet(): void {
+    if (sheetPopulated || !sheetBody || !mobileToc) return;
+    const source = mobileToc.querySelector('.mobile-toc-list');
+    if (!source) return;
+    sheetPopulated = true;
+    const clone = source.cloneNode(true) as HTMLElement;
+    sheetBody.replaceChildren(clone);
+
+    const activeSectionIdx =
+      activeSectionId !== undefined
+        ? (chapterIndexById.get(activeSectionId) ?? 0)
+        : 0;
+    const clonedGroups = [
+      ...clone.querySelectorAll<HTMLElement>('[data-toc-group]'),
+    ];
+    syncGroupStates(clonedGroups, activeSectionIdx);
+    chapterGroups.push(...clonedGroups);
+
+    for (const link of clone.querySelectorAll<HTMLAnchorElement>(
+      '[data-toc-link]',
+    )) {
+      const entry = toEntry(link, false);
+      if (entry.id === activeId) link.setAttribute('aria-current', 'location');
+      else link.removeAttribute('aria-current');
+      entries.push(entry);
+    }
+  }
+
   function activateToc(currentId: string | undefined): void {
     if (currentId === activeId) return;
     activeId = currentId;
@@ -284,17 +367,7 @@ export function initArticleToc(): void {
       }
     }
 
-    for (const group of chapterGroups) {
-      const gid = group.dataset.tocGroup!;
-      const idx = chapterIndexById.get(gid) ?? 0;
-      const nextState =
-        idx < activeSectionIdx
-          ? 'read'
-          : idx === activeSectionIdx
-            ? 'active'
-            : 'upcoming';
-      if (group.dataset.state !== nextState) group.dataset.state = nextState;
-    }
+    syncGroupStates(chapterGroups, activeSectionIdx);
 
     if (fabNum && fabTitle && currentId) {
       const chapter = chapters[activeSectionIdx];
@@ -307,7 +380,7 @@ export function initArticleToc(): void {
       if (sectionChanged && sidebar?.dataset.tocAutofold === 'true') {
         // Re-measure indicator once the CSS accordion transition finishes.
         window.setTimeout(() => {
-          measureSidebarMetrics();
+          readSidebarMetrics();
           positionIndicator(activeId, 0.5);
           keepActiveInView(activeSidebarLink);
           updateScrollFades();
@@ -422,6 +495,10 @@ export function initArticleToc(): void {
   function jumpTo(id: string, hash: string): void {
     const heading = document.getElementById(id);
     if (!heading) return;
+    if (insetDirty) {
+      scrollInset = readScrollInset();
+      insetDirty = false;
+    }
     window.scrollTo({
       top: heading.getBoundingClientRect().top + scrollY - scrollInset,
       behavior: 'instant',
@@ -471,6 +548,7 @@ export function initArticleToc(): void {
 
   function openSheet(): void {
     if (!sheet || sheet.open) return;
+    populateSheet();
     window.clearTimeout(sheetCloseTimer);
     sheetClosing = false;
     sheet.classList.remove('is-closing');
@@ -487,31 +565,51 @@ export function initArticleToc(): void {
     }
   }
 
-  // Bind TOC links (sidebar, inline mobile, and drawer sheet).
-  for (const { link, id } of entries) {
-    link.addEventListener('click', (event) => {
-      event.preventDefault();
-      const details = link.closest('details');
-      if (details) details.open = false;
-      closeSheet();
-      jumpTo(id, link.hash);
-    });
-  }
-
-  // Bind proportional chapter minimap segments (hover previews row, click jumps).
-  for (const chapter of chapters) {
-    if (!chapter.segment) continue;
-    const group = sidebar?.querySelector<HTMLElement>(
-      `[data-toc-group="${CSS.escape(chapter.id)}"]`,
+  // Delegate TOC link clicks across sidebar, inline mobile, and drawer sheet.
+  const handleTocLinkClick = (event: MouseEvent): void => {
+    const link = (event.target as Element | null)?.closest<HTMLAnchorElement>(
+      '[data-toc-link]',
     );
-    chapter.segment.addEventListener('click', () => {
-      jumpTo(chapter.id, `#${encodeURIComponent(chapter.id)}`);
+    if (!link) return;
+    event.preventDefault();
+    const details = link.closest('details');
+    if (details) details.open = false;
+    closeSheet();
+    jumpTo(decodeURIComponent(link.hash.slice(1)), link.hash);
+  };
+  sidebar?.addEventListener('click', handleTocLinkClick);
+  mobileToc?.addEventListener('click', handleTocLinkClick);
+  sheetBody?.addEventListener('click', handleTocLinkClick);
+
+  // Delegate proportional chapter minimap interactions.
+  const tocMap = sidebar?.querySelector<HTMLElement>('[data-toc-map]');
+  if (tocMap && sidebar) {
+    const groupById = new Map(
+      sidebarGroups.map((group) => [group.dataset.tocGroup!, group]),
+    );
+    let peekedGroup: HTMLElement | undefined;
+    tocMap.addEventListener('click', (event) => {
+      const seg = (event.target as Element | null)?.closest<HTMLButtonElement>(
+        '[data-toc-seg]',
+      );
+      const id = seg?.dataset.tocSeg;
+      if (id) jumpTo(id, `#${encodeURIComponent(id)}`);
     });
-    chapter.segment.addEventListener('pointerenter', () => {
-      group?.classList.add('is-peeked');
+    tocMap.addEventListener('pointerover', (event) => {
+      const seg = (event.target as Element | null)?.closest<HTMLButtonElement>(
+        '[data-toc-seg]',
+      );
+      const next = seg?.dataset.tocSeg
+        ? groupById.get(seg.dataset.tocSeg)
+        : undefined;
+      if (next === peekedGroup) return;
+      peekedGroup?.classList.remove('is-peeked');
+      peekedGroup = next;
+      peekedGroup?.classList.add('is-peeked');
     });
-    chapter.segment.addEventListener('pointerleave', () => {
-      group?.classList.remove('is-peeked');
+    tocMap.addEventListener('pointerleave', () => {
+      peekedGroup?.classList.remove('is-peeked');
+      peekedGroup = undefined;
     });
   }
 
@@ -523,7 +621,7 @@ export function initArticleToc(): void {
     toggleAll.setAttribute('aria-pressed', String(!expanded));
     toggleAll.textContent = expanded ? '展开全部' : '仅看当前';
     window.setTimeout(() => {
-      measureSidebarMetrics();
+      readSidebarMetrics();
       positionIndicator(activeId, 0.5);
       updateScrollFades();
     }, 230);
@@ -572,27 +670,40 @@ export function initArticleToc(): void {
   }
 
   scrollBox?.addEventListener('scroll', updateScrollFades, { passive: true });
-  updateReadingPosition();
-  updateScrollFades();
-  void document.fonts.ready.then(() => {
-    layoutDirty = true;
-    scheduleReadingPosition();
-  });
+  // Defer first layout read to the animation frame so script evaluation never blocks DCL.
+  scheduleReadingPosition();
+  if (document.fonts.status !== 'loaded') {
+    void document.fonts.ready.then(() => {
+      layoutDirty = true;
+      scheduleReadingPosition();
+    });
+  }
 
   window.addEventListener('scroll', scheduleReadingPosition, { passive: true });
-  window.addEventListener('resize', () => {
-    scrollInset = readScrollInset();
+  window.addEventListener(
+    'resize',
+    () => {
+      insetDirty = true;
+      layoutDirty = true;
+      scheduleReadingPosition();
+    },
+    { passive: true },
+  );
+  window.addEventListener('pageshow', (event) => {
+    if (!event.persisted) return;
     layoutDirty = true;
     scheduleReadingPosition();
-    updateScrollFades();
   });
-  window.addEventListener('pageshow', () => {
+  let observedHeight = -1;
+  new ResizeObserver(([entry]) => {
+    const nextHeight = entry?.contentRect.height ?? -1;
+    if (observedHeight < 0) {
+      observedHeight = nextHeight;
+      return;
+    }
+    if (Math.abs(nextHeight - observedHeight) < 1) return;
+    observedHeight = nextHeight;
     layoutDirty = true;
     scheduleReadingPosition();
-  });
-  new ResizeObserver(() => {
-    layoutDirty = true;
-    scheduleReadingPosition();
-    updateScrollFades();
   }).observe(article);
 }

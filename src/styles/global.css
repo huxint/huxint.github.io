@@ -148,7 +148,6 @@ body {
   /* A thin space between Chinese and Latin where the author typed none. */
   text-autospace: normal;
   -webkit-font-smoothing: antialiased;
-  text-rendering: optimizeLegibility;
 }
 
 strong,
@@ -259,9 +258,9 @@ small {
   }
 
   :root {
-    --vt-exit: 180ms;
-    --vt-enter: 280ms;
-    --vt-morph: 360ms;
+    --vt-exit: 100ms;
+    --vt-enter: 170ms;
+    --vt-morph: 220ms;
   }
 
   ::view-transition-group(root) {
@@ -290,7 +289,7 @@ small {
 
   /* Active tab underline slides smoothly across the navigation bar. */
   ::view-transition-group(nav-indicator) {
-    animation-duration: 320ms;
+    animation-duration: 200ms;
     animation-timing-function: var(--ease-smooth);
     z-index: 25;
   }
@@ -309,10 +308,10 @@ small {
   }
   ::view-transition-old(nav-indicator):only-child {
     opacity: 1;
-    animation: vt-indicator-out 180ms var(--ease-out) both;
+    animation: vt-indicator-out 120ms var(--ease-out) both;
   }
   ::view-transition-new(nav-indicator):only-child {
-    animation: vt-indicator-in 240ms var(--ease-out) both;
+    animation: vt-indicator-in 160ms var(--ease-out) both;
   }
 
   /* Directional top-level tab navigation. */
@@ -320,42 +319,42 @@ small {
     animation: vt-slide-out-left var(--vt-exit) var(--ease-out) both;
   }
   :root[data-vt='tab-forward']::view-transition-new(root) {
-    animation: vt-slide-in-right var(--vt-enter) var(--ease-smooth) 30ms both;
+    animation: vt-slide-in-right 160ms var(--ease-smooth) both;
   }
   :root[data-vt='tab-backward']::view-transition-old(root) {
     animation: vt-slide-out-right var(--vt-exit) var(--ease-out) both;
   }
   :root[data-vt='tab-backward']::view-transition-new(root) {
-    animation: vt-slide-in-left var(--vt-enter) var(--ease-smooth) 30ms both;
+    animation: vt-slide-in-left 160ms var(--ease-smooth) both;
   }
 
-  /* List <-> detail drill navigation: let the shared hero lead before the new
-     body fades in underneath, so rising titles never cross through incoming copy. */
+  /* List <-> detail drill navigation: let the shared hero lead briefly before the new
+     body fades in underneath, keeping transitions crisp and responsive. */
   :root[data-vt='drill-in']::view-transition-old(root) {
-    animation: vt-drill-out-up 150ms var(--ease-out) both;
+    animation: vt-drill-out-up 100ms var(--ease-out) both;
   }
   :root[data-vt='drill-in']::view-transition-new(root) {
-    animation: vt-drill-in-up 260ms var(--ease-smooth) 110ms both;
+    animation: vt-drill-in-up 180ms var(--ease-smooth) 30ms both;
   }
   :root[data-vt='drill-out']::view-transition-old(root) {
-    animation: vt-drill-out-down 150ms var(--ease-out) both;
+    animation: vt-drill-out-down 100ms var(--ease-out) both;
   }
   :root[data-vt='drill-out']::view-transition-new(root) {
-    animation: vt-drill-in-down 260ms var(--ease-smooth) 90ms both;
+    animation: vt-drill-in-down 170ms var(--ease-smooth) 20ms both;
   }
 
   /* Pager prev/next book-page turn between adjacent articles or records. */
   :root[data-vt='slide-next']::view-transition-old(root) {
-    animation: vt-page-out-left 200ms var(--ease-out) both;
+    animation: vt-page-out-left 110ms var(--ease-out) both;
   }
   :root[data-vt='slide-next']::view-transition-new(root) {
-    animation: vt-page-in-right 300ms var(--ease-smooth) 30ms both;
+    animation: vt-page-in-right 180ms var(--ease-smooth) 15ms both;
   }
   :root[data-vt='slide-prev']::view-transition-old(root) {
-    animation: vt-page-out-right 200ms var(--ease-out) both;
+    animation: vt-page-out-right 110ms var(--ease-out) both;
   }
   :root[data-vt='slide-prev']::view-transition-new(root) {
-    animation: vt-page-in-left 300ms var(--ease-smooth) 30ms both;
+    animation: vt-page-in-left 180ms var(--ease-smooth) 15ms both;
   }
 
   /* Shared elements: smooth physical deceleration above page root, below header. */
@@ -373,7 +372,7 @@ small {
     max-width: none;
     left: 0;
     right: auto;
-    animation-duration: 160ms;
+    animation-duration: 110ms;
     animation-timing-function: ease;
   }
 
@@ -389,10 +388,10 @@ small {
     bottom: auto;
   }
   ::view-transition-old(.vt-title) {
-    animation: vt-fade-out 110ms var(--ease-out) both;
+    animation: vt-fade-out 80ms var(--ease-out) both;
   }
   ::view-transition-new(.vt-title) {
-    animation: vt-fade-in 180ms var(--ease-out) 40ms both;
+    animation: vt-fade-in 130ms var(--ease-out) 20ms both;
   }
 
   /* Shared life photos morph aspect ratio cleanly with object-fit: cover.
@@ -416,7 +415,7 @@ small {
     width: 100%;
     height: 100%;
     object-fit: cover;
-    animation-duration: 200ms;
+    animation-duration: 150ms;
     animation-timing-function: ease;
   }
 
@@ -426,16 +425,16 @@ small {
     width: 100%;
     height: 100%;
     object-fit: contain;
-    animation-duration: 240ms;
+    animation-duration: 180ms;
     animation-timing-function: ease;
   }
 
   /* Unmatched shared snapshots (e.g. target below fold) disappear promptly with the page. */
   ::view-transition-old(.vt-shared):only-child {
-    animation: vt-fade-out 100ms var(--ease-out) both;
+    animation: vt-fade-out 80ms var(--ease-out) both;
   }
   ::view-transition-new(.vt-shared):only-child {
-    animation: vt-fade-in 220ms var(--ease-out) 80ms both;
+    animation: vt-fade-in 150ms var(--ease-out) 30ms both;
   }
 
   /* Circular ink-wash theme switch sweeps the entire viewport as one layer. */

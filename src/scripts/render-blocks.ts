@@ -82,6 +82,7 @@ if (figures.length > 0) {
   };
 
   let themeSnapshot: { theme: string; css: string } | undefined;
+  let customPropNames: string[] | undefined;
   let katexCssHref: string | null | undefined;
   let katexPromise: Promise<Katex> | undefined;
   const mounted = new Set<HTMLIFrameElement>();
@@ -91,8 +92,8 @@ if (figures.length > 0) {
     const theme = root.dataset.theme!;
     if (themeSnapshot?.theme === theme) return themeSnapshot;
     const style = getComputedStyle(root);
-    const variables = [...style]
-      .filter((name) => name.startsWith('--'))
+    customPropNames ??= [...style].filter((name) => name.startsWith('--'));
+    const variables = customPropNames
       .map((name) => `${name}:${style.getPropertyValue(name)};`)
       .join('');
     themeSnapshot = {
@@ -107,6 +108,14 @@ if (figures.length > 0) {
   // duplicating CSS or shuffling font buffers over postMessage.
   function getKatexCssHref(): string | null {
     if (katexCssHref !== undefined) return katexCssHref;
+    // Fast path: match the standalone built katex.<hash>.css stylesheet directly.
+    const direct = document.querySelector<HTMLLinkElement>(
+      'link[rel="stylesheet"][href*="katex"]',
+    );
+    if (direct?.href) {
+      katexCssHref = direct.href;
+      return katexCssHref;
+    }
     for (const sheet of document.styleSheets) {
       let rules: CSSRuleList;
       try {
@@ -359,7 +368,7 @@ if (figures.length > 0) {
     }
   }
 
-  function renderFigure(figure: HTMLElement, onLoaded?: () => void): void {
+  function renderFigure(figure: HTMLElement): void {
     const target = figure.querySelector<HTMLElement>('.render-canvas')!;
     const source = figure.dataset.source!;
     delete figure.dataset.source;
@@ -376,7 +385,6 @@ if (figures.length > 0) {
           attachFrame(frame, katexReady);
           figure.classList.remove('is-rendering');
           figure.classList.add('is-rendered');
-          onLoaded?.();
         },
         { once: true },
       );
@@ -391,7 +399,6 @@ if (figures.length > 0) {
       message.setAttribute('role', 'status');
       message.textContent = '图示暂时无法显示。';
       target.replaceChildren(message);
-      onLoaded?.();
     }
   }
 
@@ -405,30 +412,14 @@ if (figures.length > 0) {
     themeSnapshot = undefined;
   });
 
-  // Render figures near the viewport immediately, then trickle remaining
-  // offscreen figures one at a time during idle slices so above-the-fold
-  // diagrams paint without contention and long pages never stampede iframes.
+  // Mount figures only as the reader approaches them (or before printing) so
+  // offscreen diagrams and dynamic KaTeX never contend with opening an article.
   const pending = new Set(figures);
-  let idleScheduled = false;
 
-  const mount = (figure: HTMLElement, onLoaded?: () => void): void => {
+  const mount = (figure: HTMLElement): void => {
     if (!pending.delete(figure)) return;
     observer.unobserve(figure);
-    renderFigure(figure, onLoaded);
-  };
-
-  const scheduleIdle = (): void => {
-    if (idleScheduled || pending.size === 0) return;
-    idleScheduled = true;
-    const drain = (): void => {
-      idleScheduled = false;
-      const next = pending.values().next().value;
-      if (!next) return;
-      mount(next, scheduleIdle);
-    };
-    if ('requestIdleCallback' in window)
-      requestIdleCallback(drain, { timeout: 600 });
-    else setTimeout(drain, 32);
+    renderFigure(figure);
   };
 
   const observer = new IntersectionObserver(
@@ -436,11 +427,18 @@ if (figures.length > 0) {
       for (const entry of entries) {
         if (entry.isIntersecting) mount(entry.target as HTMLElement);
       }
-      scheduleIdle();
     },
-    { rootMargin: '800px 0px' },
+    { rootMargin: '1200px 0px' },
   );
-  for (const figure of figures) observer.observe(figure);
+
+  const arm = (): void => {
+    for (const figure of pending) observer.observe(figure);
+  };
+  if ((document as Document & { prerendering?: boolean }).prerendering) {
+    document.addEventListener('prerenderingchange', arm, { once: true });
+  } else {
+    arm();
+  }
   window.addEventListener('beforeprint', () => {
     for (const figure of [...pending]) mount(figure);
   });

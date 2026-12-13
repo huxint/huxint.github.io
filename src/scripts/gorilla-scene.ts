@@ -14,7 +14,48 @@ import {
   RGBAFormat,
   WebGLRenderer,
 } from 'three';
-import { createGorilla } from '../lib/gorilla-model';
+import { buildGorilla } from '../lib/gorilla-model';
+import type { GorillaSculptData } from '../lib/gorilla-sculpt';
+
+async function loadSculptData(): Promise<GorillaSculptData> {
+  if (typeof Worker === 'undefined') {
+    const { sculptGorilla } = await import('../lib/gorilla-sculpt');
+    return sculptGorilla();
+  }
+  return new Promise((resolve, reject) => {
+    let worker: Worker;
+    try {
+      worker = new Worker(new URL('./gorilla-worker.ts', import.meta.url), {
+        type: 'module',
+      });
+    } catch {
+      import('../lib/gorilla-sculpt').then(
+        (m) => resolve(m.sculptGorilla()),
+        reject,
+      );
+      return;
+    }
+    worker.addEventListener(
+      'message',
+      (event: MessageEvent<GorillaSculptData>) => {
+        worker.terminate();
+        resolve(event.data);
+      },
+      { once: true },
+    );
+    worker.addEventListener(
+      'error',
+      () => {
+        worker.terminate();
+        import('../lib/gorilla-sculpt').then(
+          (m) => resolve(m.sculptGorilla()),
+          reject,
+        );
+      },
+      { once: true },
+    );
+  });
+}
 
 function contactShadow(): DataTexture {
   const size = 64;
@@ -40,7 +81,17 @@ function contactShadow(): DataTexture {
   return texture;
 }
 
-export function mountGorilla(element: HTMLElement): void {
+export async function mountGorilla(element: HTMLElement): Promise<void> {
+  let leavingPage = false;
+  const onLeave = () => {
+    leavingPage = true;
+  };
+  window.addEventListener('pageswap', onLeave, { once: true });
+  window.addEventListener('pagehide', onLeave, { once: true });
+
+  const sculptData = await loadSculptData();
+  if (leavingPage || !element.isConnected) return;
+
   const canvas = element.querySelector<HTMLCanvasElement>('canvas')!;
   const poster = element.querySelector<HTMLImageElement>('.gorilla-poster')!;
   const controls = element.querySelector<HTMLElement>('.gorilla-controls')!;
@@ -67,8 +118,10 @@ export function mountGorilla(element: HTMLElement): void {
   renderer.toneMappingExposure = 1.06;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = PCFShadowMap;
+  renderer.shadowMap.autoUpdate = false;
+  renderer.shadowMap.needsUpdate = true;
 
-  const { body, head, setEyes } = createGorilla();
+  const { body, head, setEyes } = buildGorilla(sculptData);
   const neckHeight = head.position.y;
   body.traverse((object) => {
     if (!(object instanceof Mesh)) return;
@@ -91,7 +144,7 @@ export function mountGorilla(element: HTMLElement): void {
   key.position.set(-4.5, 6.0, 4.3);
   key.target.position.set(0, 1.5, 0);
   key.castShadow = true;
-  key.shadow.mapSize.set(1024, 1024);
+  key.shadow.mapSize.set(512, 512);
   key.shadow.camera.left = -3;
   key.shadow.camera.right = 3;
   key.shadow.camera.top = 3;
@@ -101,7 +154,7 @@ export function mountGorilla(element: HTMLElement): void {
   key.shadow.normalBias = 0.014;
   key.shadow.intensity = 0.8;
   key.shadow.bias = -0.0001;
-  key.shadow.radius = 3;
+  key.shadow.radius = 2.5;
   const fill = new DirectionalLight('#e2ecfc', 0.83);
   fill.position.set(3, 2, 4);
   const rim = new DirectionalLight('#efeee8', 2.05);
@@ -117,6 +170,9 @@ export function mountGorilla(element: HTMLElement): void {
   let poseTime = 0;
   const defaultYaw = -0.32;
   let yaw = defaultYaw;
+  let shadowYaw = NaN;
+  let shadowHeadX = NaN;
+  let shadowHeadY = NaN;
   let headX = 0;
   let headY = 0;
   let gazeX = 0;
@@ -166,6 +222,16 @@ export function mountGorilla(element: HTMLElement): void {
     gazeX += (headY * 0.35 - gazeX) * glance;
     gazeY += (-headX * 0.22 - nod * 0.028 - gazeY) * glance;
     setEyes(Math.max(blink, 0.4 * nod), gazeX, gazeY);
+    if (
+      Math.abs(yaw - shadowYaw) > 0.008 ||
+      Math.abs(head.rotation.x - shadowHeadX) > 0.015 ||
+      Math.abs(head.rotation.y - shadowHeadY) > 0.015
+    ) {
+      renderer.shadowMap.needsUpdate = true;
+      shadowYaw = yaw;
+      shadowHeadX = head.rotation.x;
+      shadowHeadY = head.rotation.y;
+    }
     renderer.render(scene, camera);
   }
 
@@ -178,7 +244,7 @@ export function mountGorilla(element: HTMLElement): void {
   }
 
   function canRender(): boolean {
-    return hasContext && inView && !document.hidden;
+    return hasContext && inView && !leavingPage && !document.hidden;
   }
 
   function applyMotion(enabled: boolean): void {
@@ -335,6 +401,21 @@ export function mountGorilla(element: HTMLElement): void {
     applyMotion(!reducedMotion.matches);
   });
   document.addEventListener('visibilitychange', syncAnimation);
+  window.addEventListener('pageswap', () => {
+    leavingPage = true;
+    cancelAnimationFrame(frame);
+    frame = 0;
+  });
+  window.addEventListener('pagehide', () => {
+    leavingPage = true;
+    cancelAnimationFrame(frame);
+    frame = 0;
+  });
+  window.addEventListener('pageshow', () => {
+    if (!leavingPage) return;
+    leavingPage = false;
+    syncAnimation();
+  });
 
   canvas.addEventListener('webglcontextlost', (event) => {
     event.preventDefault();
@@ -344,6 +425,7 @@ export function mountGorilla(element: HTMLElement): void {
   });
   canvas.addEventListener('webglcontextrestored', () => {
     hasContext = true;
+    shadowYaw = NaN;
     resize();
     showCanvas(true);
     syncAnimation();
@@ -374,6 +456,13 @@ export function mountGorilla(element: HTMLElement): void {
   applyLighting();
   updateMotionButton();
   applySize();
+  // Yield once between WebGL context/scene creation and shader compilation so
+  // any pending click or navigation event can run without waiting on shaders.
+  await new Promise<void>((resolve) => setTimeout(resolve, 0));
+  if (leavingPage || !element.isConnected) {
+    renderer.dispose();
+    return;
+  }
   showCanvas(true);
   syncAnimation();
 }

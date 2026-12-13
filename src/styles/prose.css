@@ -30,6 +30,29 @@
 .prose > :first-child {
   margin-top: 0;
 }
+/* Skip layout/paint for far below-the-fold blocks on long math/code articles.
+   Headings stay outside containment so TOC geometry reads never wake skipped blocks. */
+.prose > :nth-child(n + 12):not(h2, h3, h4, h5, h6) {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 5em;
+  overflow-clip-margin: 12px;
+}
+.prose > .katex-display:nth-child(n + 12) {
+  contain-intrinsic-size: auto 4em;
+}
+.prose > .expressive-code:nth-child(n + 12) {
+  contain-intrinsic-size: auto 240px;
+}
+.prose > .render-block:nth-child(n + 12) {
+  contain-intrinsic-size: auto 320px;
+}
+.prose
+  > :is(ul, ol, blockquote, .table-scroll, .tabs, details):nth-child(n + 12) {
+  contain-intrinsic-size: auto 160px;
+}
+.prose > .footnotes:nth-child(n + 12) {
+  contain-intrinsic-size: auto 200px;
+}
 .prose p {
   margin: 1.3em 0;
 }
@@ -757,6 +780,9 @@
   .prose {
     font-size: 11pt;
     line-height: 1.7;
+  }
+  .prose > * {
+    content-visibility: visible !important;
   }
   .prose h2 {
     break-after: avoid;

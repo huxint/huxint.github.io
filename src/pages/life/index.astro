@@ -19,16 +19,19 @@ const groups = Map.groupBy(moments, (moment) => yearOf(moment.data.date));
     {
       moments.length ? (
         <>
-          {[...groups].map(([year, moments]) => (
+          {[...groups].map(([year, moments], groupIndex) => (
             <section class="year-group">
               <p class="year-label">
                 {year}
                 <small>{moments.length} 条</small>
               </p>
               <ol aria-label={`${year} 年的记录`}>
-                {moments.map((moment) => (
+                {moments.map((moment, momentIndex) => (
                   <li>
-                    <MomentPreview moment={moment} />
+                    <MomentPreview
+                      moment={moment}
+                      eager={groupIndex === 0 && momentIndex === 0}
+                    />
                   </li>
                 ))}
               </ol>

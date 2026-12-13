@@ -1,9 +1,10 @@
-import './footnotes';
-import './tabs';
-import './math';
-import { openViewer } from './image-viewer';
 import { livePlayer } from './live-player';
 
+if (document.querySelector('.prose [data-footnote-ref]'))
+  void import('./footnotes');
+if (document.querySelector('.prose .tabs')) void import('./tabs');
+if (document.querySelector('.prose .katex-display, .prose .math-inline'))
+  void import('./math');
 if (document.querySelector('.prose .render-block[data-source]'))
   void import('./render-blocks');
 
@@ -29,11 +30,11 @@ document.querySelectorAll<HTMLElement>('.moment').forEach((moment) => {
     };
   });
   cells.forEach((cell, position) =>
-    cell
-      .querySelector('.moment-open')!
-      .addEventListener('click', () =>
+    cell.querySelector('.moment-open')!.addEventListener('click', () => {
+      void import('./image-viewer').then(({ openViewer }) =>
         openViewer(items, position, moment.dataset.caption ?? ''),
-      ),
+      );
+    }),
   );
 });
 
