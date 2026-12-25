@@ -23,18 +23,12 @@ const { title } = Astro.props;
   .page-header {
     margin-bottom: 48px;
   }
-  .page-header :global(:where(.lede)) {
-    margin-top: 12px;
-  }
   @media (max-width: 720px) {
     .page-header {
       margin-bottom: 32px;
     }
     .rail {
       margin-bottom: 10px;
-    }
-    .page-header :global(:where(.lede)) {
-      margin-top: 8px;
     }
   }
 </style>

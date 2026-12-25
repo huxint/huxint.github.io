@@ -21,7 +21,7 @@ const introductions = await Promise.all(
 
 <BaseLayout
   title="项目"
-  description="我做的一些项目，内容来自各自仓库的 README。"
+  description="huxint 做的项目。"
   renderExpect="#page-header"
 >
   <Fragment slot="head">
@@ -32,42 +32,27 @@ const introductions = await Promise.all(
     />
   </Fragment>
   <main class="page" id="main">
-    <PageHeader title="项目">
-      <p class="lede">一些想法，写成了代码。</p>
-    </PageHeader>
-    <ol class="project-list sheet-list">
+    <PageHeader title="项目" />
+    <ol class="project-list entry-list">
       {
         projects.map((project, index) => (
           <li class="project">
-            <p class="project-index numeral">
-              {String(index + 1).padStart(2, '0')}
+            <h2 class="section-title entry-text">
+              <a class="entry-link" href={`/projects/${project.slug}/`}>
+                {project.name}
+              </a>
+            </h2>
+            <p
+              class="project-description"
+              data-readme-url={project.readme}
+              hidden={!introductions[index]}
+            >
+              {introductions[index]}
             </p>
-            <div class="project-body">
-              <h2 class="section-title">
-                <a class="sheet-link" href={`/projects/${project.slug}/`}>
-                  {project.name}
-                </a>
-              </h2>
-              <p
-                class="project-description"
-                data-readme-url={project.readme}
-                hidden={!introductions[index]}
-              >
-                {introductions[index]}
-              </p>
-              <p class="link-row">
-                <a
-                  class="action-link is-primary"
-                  href={`/projects/${project.slug}/`}
-                >
-                  阅读 README <Icon name="arrow" size={15} />
-                </a>
-                <a class="action-link" href={project.repository}>
-                  <Icon name="github" size={15} />
-                  {project.owner}/{project.name}
-                </a>
-              </p>
-            </div>
+            <a class="action-link" href={project.repository}>
+              <Icon name="github" size={15} />
+              {project.owner}/{project.name}
+            </a>
           </li>
         ))
       }
@@ -80,42 +65,32 @@ const introductions = await Promise.all(
 </script>
 
 <style>
+  .project-list {
+    max-width: var(--measure);
+    margin-left: calc(var(--rail) + var(--gutter));
+  }
   .project {
-    display: grid;
-    grid-template-columns: var(--rail) minmax(0, 1fr);
-    column-gap: var(--gutter);
-    align-items: start;
-    padding-block: 26px 24px;
+    padding-block: 22px 16px;
     border-top: 1px solid var(--rule);
   }
   .project:last-child {
     border-bottom: 1px solid var(--rule);
   }
-  .project-body {
-    max-width: var(--measure);
-  }
-  .project-body .section-title a {
-    display: inline-block;
-  }
   .project-description {
-    margin-top: 8px;
+    margin-top: 6px;
     color: var(--muted);
   }
-  .link-row {
+  .action-link {
     position: relative;
-    width: fit-content;
-    margin-top: 10px;
+    margin-top: 6px;
+    font-size: var(--text-ui);
   }
   @media (max-width: 720px) {
+    .project-list {
+      margin-left: 0;
+    }
     .project {
-      display: block;
-      padding-block: 20px 16px;
-    }
-    .project-index {
-      margin-bottom: 8px;
-    }
-    .link-row {
-      column-gap: 22px;
+      padding-block: 18px 12px;
     }
   }
 </style>

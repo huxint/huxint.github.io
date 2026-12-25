@@ -22,31 +22,18 @@ import Icon from './Icon.astro';
       tabindex="-1"
       hidden></canvas>
   </div>
-  <div class="gorilla-caption">
-    <div class="gorilla-controls" hidden>
-      <button class="gorilla-greet" type="button" data-gorilla-greet
-        >打个招呼</button
-      >
-      <button
-        class="gorilla-tool"
-        type="button"
-        data-gorilla-reset
-        aria-label="重置猩猩视角"
-        title="重置视角"><Icon name="rotate" size={14} /></button
-      >
-      <button
-        class="gorilla-tool gorilla-motion"
-        type="button"
-        data-gorilla-motion
-        aria-label="暂停猩猩动画"
-        title="暂停动画"
-        aria-pressed="false"
-        ><span class="gorilla-pause"><Icon name="pause" size={14} /></span><span
-          class="gorilla-play"><Icon name="play" size={14} /></span
-        ></button
-      >
-    </div>
-  </div>
+  <button
+    class="gorilla-motion icon-button"
+    type="button"
+    data-gorilla-motion
+    aria-label="暂停猩猩动画"
+    title="暂停动画"
+    aria-pressed="false"
+    hidden
+    ><span class="gorilla-pause"><Icon name="pause" size={14} /></span><span
+      class="gorilla-play"><Icon name="play" size={14} /></span
+    ></button
+  >
   <p class="sr-only" id="gorilla-instructions">
     拖动可旋转，点击会点头。键盘左右方向键旋转，Home 键恢复视角，Enter
     或空格键打招呼。
@@ -110,7 +97,7 @@ import Icon from './Icon.astro';
 
 <style>
   .gorilla-avatar {
-    display: block;
+    position: relative;
     width: 100%;
   }
   .gorilla-stage {
@@ -134,56 +121,30 @@ import Icon from './Icon.astro';
   .gorilla-canvas:active {
     cursor: grabbing;
   }
-  .gorilla-caption {
-    min-height: 40px;
-    margin-top: 6px;
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 0 8px;
-  }
-  .gorilla-controls {
-    display: flex;
-    align-items: center;
-    gap: 2px;
-    animation: gorilla-controls-in 260ms var(--ease-out) both;
-  }
-  @keyframes gorilla-controls-in {
-    from {
-      opacity: 0;
-      transform: translateY(4px);
-    }
-  }
-  .gorilla-controls button {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    min-height: 36px;
-    border: 0;
-    background: transparent;
-    color: var(--muted);
-    border-radius: var(--radius-sm);
-    transition:
-      color var(--dur-fast) ease,
-      background-color var(--dur-fast) ease,
-      transform var(--dur-fast) ease;
-  }
-  .gorilla-controls button:hover {
-    color: var(--accent-ink);
-    background: var(--accent-soft);
-  }
-  .gorilla-controls button:active {
-    transform: scale(0.95);
-  }
-  .gorilla-greet {
-    font-size: var(--text-sm);
-    padding: 0 10px;
-    gap: 4px;
-  }
-  .gorilla-tool {
+  /* Something that moves on its own needs a way to stop it. Out of sight until
+     the pointer comes near; always there where nothing can hover. */
+  .gorilla-motion {
+    position: absolute;
+    top: 6%;
+    right: 0;
+    z-index: 2;
     width: 34px;
-    padding: 0;
+    height: 34px;
+    opacity: 0;
+    transition:
+      opacity var(--dur-base) ease,
+      color var(--dur-fast) ease,
+      background-color var(--dur-fast) ease;
+  }
+  .gorilla-avatar:hover .gorilla-motion,
+  .gorilla-motion:focus-visible,
+  .gorilla-motion[aria-pressed='true'] {
+    opacity: 1;
+  }
+  @media (hover: none) {
+    .gorilla-motion {
+      opacity: 0.7;
+    }
   }
   .gorilla-play,
   [aria-pressed='true'] .gorilla-pause {
@@ -192,20 +153,9 @@ import Icon from './Icon.astro';
   [aria-pressed='true'] .gorilla-play {
     display: block;
   }
-  @media (max-width: 720px) {
-    .gorilla-caption {
-      margin-top: 0;
-    }
-    .gorilla-controls button {
-      min-height: 40px;
-    }
-    .gorilla-tool {
-      width: 38px;
-    }
-  }
   @media print {
     .gorilla-canvas,
-    .gorilla-controls {
+    .gorilla-motion {
       display: none !important;
     }
     .gorilla-poster {

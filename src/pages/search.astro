@@ -33,14 +33,9 @@ const hasPosts = (await getPosts()).length > 0;
             <kbd class="key" aria-hidden="true">/</kbd>
           </div>
         </form>
-        <div class="search-toolbar">
-          <p class="search-status" role="status" aria-live="polite">
-            {hasPosts ? '输入关键词开始搜索。' : '目前还没有可搜索的文章。'}
-          </p>
-          <a class="action-link" href="/tags/">
-            按标签浏览 <Icon name="arrow" size={15} />
-          </a>
-        </div>
+        <p class="search-status" role="status" aria-live="polite">
+          {!hasPosts && '目前还没有可搜索的文章。'}
+        </p>
         <ol class="search-results"></ol>
         <button class="button more-results" type="button" hidden
           >显示更多</button
@@ -68,18 +63,12 @@ const hasPosts = (await getPosts()).length > 0;
   .search > div {
     max-width: var(--measure);
   }
-  .search-toolbar {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 4px 16px;
-    margin-top: 12px;
+  .search-status {
+    min-height: 1lh;
+    margin-top: 14px;
+    color: var(--muted);
     font-size: var(--text-ui);
     line-height: var(--leading-ui);
-  }
-  .search-status {
-    color: var(--muted);
   }
   .search-results {
     margin-top: 12px;

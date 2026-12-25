@@ -3,13 +3,7 @@ import type { GetStaticPaths } from 'astro';
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import PageHeader from '../../components/PageHeader.astro';
 import PostList from '../../components/PostList.astro';
-import {
-  formatDate,
-  getPosts,
-  getTags,
-  tagHref,
-  type Post,
-} from '../../lib/posts';
+import { getPosts, getTags, tagHref, type Post } from '../../lib/posts';
 import '../../styles/tags.css';
 export const getStaticPaths = (async () => {
   const tags = getTags(await getPosts());
@@ -39,7 +33,6 @@ const related = tags
       left.tag.localeCompare(right.tag, 'zh-CN'),
   )
   .slice(0, 6);
-const latest = posts[0];
 ---
 
 <BaseLayout
@@ -54,21 +47,11 @@ const latest = posts[0];
           ><span class="tag-hash">#</span>{tag}</span
         ></Fragment
       >
-      <p class="lede">
-        {posts.length} 篇文章，最近一篇写于 {formatDate(latest.data.pubDate)}。
-      </p>
       {
         related.length > 0 && (
           <nav class="tag-related" aria-label="相邻主题">
-            <span>常一起出现</span>
             {related.map((item) => (
-              <a
-                href={tagHref(item.tag)}
-                title={`与「${tag}」共同出现在 ${item.shared} 篇文章里`}
-              >
-                {item.tag}
-                <small>{item.shared}</small>
-              </a>
+              <a href={tagHref(item.tag)}>{item.tag}</a>
             ))}
           </nav>
         )

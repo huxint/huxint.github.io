@@ -100,7 +100,7 @@ async function search(): Promise<void> {
   clearResults();
 
   if (!query) {
-    searchStatus.textContent = '输入关键词开始搜索。';
+    searchStatus.textContent = '';
     return;
   }
 
@@ -113,13 +113,12 @@ async function search(): Promise<void> {
     await showMore(id);
     if (id !== requestId) return;
     searchStatus.textContent = results.length
-      ? `找到 ${results.length} 篇文章`
-      : `没有找到与「${query}」相关的文章，试试更短的关键词。`;
+      ? `${results.length} 篇`
+      : `没有找到「${query}」。`;
   } catch {
     if (id !== requestId) return;
     indexPromise = undefined;
-    searchStatus.textContent =
-      '搜索暂时不可用，请刷新页面重试，或按标签浏览文章。';
+    searchStatus.textContent = '搜索暂时不可用，请刷新重试。';
   }
 }
 
@@ -129,7 +128,7 @@ function scheduleSearch(): void {
   requestId++;
   clearResults();
   if (composing) {
-    searchStatus.textContent = '输入完成后开始搜索。';
+    searchStatus.textContent = '';
     return;
   }
   if (!input.value.trim()) {

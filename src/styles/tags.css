@@ -98,29 +98,21 @@
   flex-wrap: wrap;
   align-items: baseline;
   gap: 2px 18px;
-  margin-top: 14px;
+  margin-top: 12px;
   color: var(--muted);
   font-size: var(--text-ui);
   line-height: var(--leading-ui);
 }
-.tag-related > span {
-  color: var(--faint);
-  font-size: var(--text-sm);
-}
 .tag-related a {
   display: inline-flex;
-  align-items: baseline;
-  gap: 4px;
+  align-items: center;
   min-height: 28px;
   transition: color var(--dur-fast) ease;
 }
 .tag-related a::before {
   content: '#';
+  margin-right: 2px;
   color: var(--faint);
-}
-.tag-related small {
-  color: var(--faint);
-  font-variant-numeric: tabular-nums;
 }
 .tag-related a:hover {
   color: var(--accent-ink);

@@ -14,14 +14,9 @@ const tiers = [...Map.groupBy(tags, ([, tagged]) => tagged.length)].sort(
 );
 ---
 
-<BaseLayout
-  title="标签"
-  description="huxint 博客的标签索引：从题目、算法和技术笔记里，找到继续阅读的线索。"
->
+<BaseLayout title="标签" description="huxint 博客的全部标签。">
   <main class="page" id="main">
-    <PageHeader title="标签">
-      <p class="lede">从一个主题，找到想读的文章。</p>
-    </PageHeader>
+    <PageHeader title="标签" />
     {
       tags.length ? (
         <section class="tag-index" aria-label="全部标签">
@@ -32,7 +27,7 @@ const tiers = [...Map.groupBy(tags, ([, tagged]) => tagged.length)].sort(
                 <span class="sr-only">筛选标签</span>
                 <input
                   type="search"
-                  placeholder="筛选标签或文章标题"
+                  placeholder="筛选"
                   autocomplete="off"
                   spellcheck="false"
                   data-tag-filter
@@ -42,9 +37,7 @@ const tiers = [...Map.groupBy(tags, ([, tagged]) => tagged.length)].sort(
                   /
                 </kbd>
               </label>
-              <p class="tag-status" role="status" data-tag-status>
-                共 {tags.length} 个标签，按文章数分组。
-              </p>
+              <p class="tag-status" role="status" data-tag-status />
             </div>
           </div>
           <ol class="tag-tiers">

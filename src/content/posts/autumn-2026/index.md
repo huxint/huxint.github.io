@@ -2,7 +2,7 @@
 title: "9 月秋招总结"
 description: "9 月秋招基本没有收获：1 个小厂面试，2 个笔试，其他基本全是测评。趁着还记得，记录一下。"
 pubDate: 2026-09-30
-updatedDate: 2026-10-20
+updatedDate: 2026-12-26
 tags: ["秋招", "面试复盘", "并查集", "模拟"]
 ---
 
@@ -22,7 +22,60 @@ tags: ["秋招", "面试复盘", "并查集", "模拟"]
 
 ### 解题思路
 
-把每个三角形看成并查集中的一个节点，共边时合并，集合大小就是其中三角形的数量。A 和 B 共边、B 和 C 共边，即使 A 和 C 没有直接共边，也属于同一个集合。只共享一个顶点则不算。
+把每个三角形看成并查集中的一个节点，共边时合并，集合大小就是其中三角形的数量。A 和 B 共边、B 和 C 共边，A 和 C 就在同一个集合里。只共享一个顶点不算。
+
+```render html
+<style>
+  .tri { max-width: 560px; margin-inline: auto; font-size: 14px; }
+  .tri svg { display: block; width: 100%; margin-top: 14px; }
+  .face { stroke: var(--rule-strong); fill: color-mix(in srgb, var(--blue) calc(var(--in, 1) * 15%), transparent); }
+  .shared { stroke: var(--blue); stroke-width: 3.5; stroke-linecap: round; }
+  .corner { fill: var(--muted); }
+  .face-name { fill: var(--text); font-size: 18px; text-anchor: middle; dominant-baseline: central; }
+  .tri output { display: block; margin-top: 8px; color: var(--muted); text-align: center; }
+</style>
+<section class="tri" aria-label="A、B、C 依次共边，连成一个集合；D 只有和它们共边时才算进来">
+  <div class="seg" role="group" aria-label="D 和其他三角形的关系">
+    <button type="button" aria-pressed="true">D 共一个顶点</button>
+    <button type="button" aria-pressed="false">D 共一条边</button>
+    <button type="button" aria-pressed="false">D 分开</button>
+  </div>
+  <svg role="img"></svg>
+  <output aria-live="polite"></output>
+</section>
+<script>
+const P = [[0, 200], [150, 200], [70, 80], [230, 120], [200, 0]];
+const spots = [[[230, 120], [288, 12], [362, 104]], [[230, 120], [200, 0], [338, 46]], [[264, 142], [322, 34], [396, 126]]];
+const flat = (d) => Object.fromEntries(d.flat().map((v, i) => [`v${i}`, v]));
+const root = document.querySelector('.tri'), svg = root.querySelector('svg'), out = root.querySelector('output');
+const buttons = root.querySelectorAll('button');
+let k = 1;
+const move = glide({ ...flat(spots[0]), joined: 0 }, (s) => {
+  const X = (x) => 10 + x * k, Y = (y) => 10 + y * k;
+  const face = (points, name, inside) => {
+    const [cx, cy] = [0, 1].map((axis) => points.reduce((sum, p) => sum + p[axis], 0) / 3);
+    return `<polygon class="face" style="--in: ${inside}" points="${points.map(([x, y]) => `${X(x)},${Y(y)}`).join(' ')}"/><text class="face-name" x="${X(cx)}" y="${Y(cy)}">${name}</text>`;
+  };
+  const edge = ([a, b], opacity = 1) => `<line class="shared" opacity="${opacity}" x1="${X(P[a][0])}" y1="${Y(P[a][1])}" x2="${X(P[b][0])}" y2="${Y(P[b][1])}"/>`;
+  svg.innerHTML = face([P[0], P[1], P[2]], 'A', 1) + face([P[2], P[1], P[3]], 'B', 1) + face([P[2], P[3], P[4]], 'C', 1) +
+    face([[s.v0, s.v1], [s.v2, s.v3], [s.v4, s.v5]], 'D', s.joined) +
+    edge([1, 2]) + edge([2, 3]) + edge([3, 4], Math.max(0, s.joined * 2 - 1)) +
+    P.map(([x, y]) => `<circle class="corner" cx="${X(x)}" cy="${Y(y)}" r="3"/>`).join('');
+}, 10);
+function pick(i, now) {
+  buttons.forEach((b, j) => b.setAttribute('aria-pressed', String(i === j)));
+  out.textContent = `最大的集合有 ${i === 1 ? 4 : 3} 个三角形`;
+  move({ ...flat(spots[i]), joined: Number(i === 1) }, now);
+}
+buttons.forEach((b, i) => b.addEventListener('click', () => pick(i)));
+new ResizeObserver(([{ contentRect: { width } }]) => {
+  k = (width - 20) / 400;
+  svg.setAttribute('viewBox', `0 0 ${width} ${200 * k + 20}`);
+  move({}, true);
+}).observe(svg);
+pick(0, true);
+</script>
+```
 
 用一个映射记录每条边第一次出现在哪个三角形中。对于三角形 `(a, b, c)`，依次处理 `(a, b)`、`(b, c)`、`(c, a)` 三条边：
 
@@ -32,39 +85,12 @@ tags: ["秋招", "面试复盘", "并查集", "模拟"]
 
 同一条边可能被好几个三角形共用，但没必要两两合并，都跟第一次记录的那个合并就行了。
 
-蓝色标出共享的边。连通性可以传递，只共享一个顶点则不算：
-
-```render html
-<style>.triangle-scene svg { display: block; width: 100%; } .triangle-scene { --edge: #386f9b; } :root[data-theme="dark"] .triangle-scene { --edge: #8ebce2; }</style>
-<div class="triangle-scene"></div>
-<script>
-  const scene=document.querySelector('.triangle-scene');
-  function draw() {
-    const w=scene.clientWidth, narrow=w<500, scale=narrow?(w-40)/240:1.25, ox=narrow?20:24, oy=28;
-    const points=[[0,200],[150,200],[70,80],[230,120],[200,0]].map(([x,y])=>({x:ox+x*scale,y:oy+y*scale}));
-    const baseline=oy+200*scale;
-    const dX=narrow?w/2:w*.79,dY=narrow?baseline+114:164;
-    const d=[{x:dX-55,y:dY+32},{x:dX+55,y:dY+32},{x:dX,y:dY-48}];
-    const polygon=(ids,label)=>`<polygon points="${ids.map(i=>`${points[i].x},${points[i].y}`).join(' ')}" fill="var(--edge)" fill-opacity=".07" stroke="var(--rule-strong)"/><text x="${ids.reduce((sum,i)=>sum+points[i].x,0)/3}" y="${ids.reduce((sum,i)=>sum+points[i].y,0)/3+5}" text-anchor="middle" fill="var(--text)" font-size="20">${label}</text>`;
-    scene.innerHTML=`<svg viewBox="0 0 ${w} ${narrow?baseline+210:330}" role="img" aria-label="A 与 B 共享边 1、2，B 与 C 共享边 2、3，三个连成一组。D 独立，最大集合大小为 3">
-      ${polygon([0,1,2],'A')}${polygon([2,1,3],'B')}${polygon([2,3,4],'C')}
-      ${[[1,2],[2,3]].map(([a,b])=>`<path d="M${points[a].x} ${points[a].y}L${points[b].x} ${points[b].y}" stroke="var(--edge)" stroke-width="3"/>`).join('')}
-      ${points.map((p,i)=>`<circle cx="${p.x}" cy="${p.y}" r="3" fill="var(--text)"/><text x="${p.x+(i===0?-10:9)}" y="${p.y+(i===4?-10:18)}" fill="var(--muted)" font-size="12">${i}</text>`).join('')}
-      <polygon points="${d.map(p=>`${p.x},${p.y}`).join(' ')}" fill="none" stroke="var(--rule-strong)"/><text x="${dX}" y="${dY+10}" text-anchor="middle" fill="var(--muted)" font-size="20">D</text>
-      <text x="${ox+100*scale}" y="${narrow?baseline+30:318}" text-anchor="middle" fill="var(--edge)" font-size="14">共边连成一组 · 3 个</text>
-      <text x="${dX}" y="${dY+74}" text-anchor="middle" fill="var(--muted)" font-size="13">独立一组 · 1 个</text>
-    </svg>`;
-  }
-  new ResizeObserver(draw).observe(scene);
-</script>
-```
-
 ### 代码
 
 代码就是按这个思路写的：先读三角形数量 `n`，再读 `n` 行，每行三个顶点。
 
 <details>
-<summary>展开并查集实现</summary>
+<summary>并查集实现</summary>
 
 ```cpp
 #include <algorithm>
@@ -163,27 +189,61 @@ int main() {
 | B | 1 | 1 | 2 | 2 |
 | C | 2 | 2 | 1 | 1 |
 
-时刻 0 只有 A 到达，立即执行，到 5 结束。B 和 C 到达时，设备正在执行 A，不能抢占，只能进入等待队列。
-
-时刻 5，B 和 C 都已经到达，要先执行优先级更高的 C，再执行 B。
+时刻 0 只有 A 到达，立即执行，到 5 结束。B 和 C 到达时设备正忙，又不能抢占，只能等着。时刻 5 设备空出来，两个都在等，先执行优先级更高的 C，再执行 B。
 
 ```render html
 <style>
-  .schedule-plot { padding-block: 8px; }
-  .schedule-bar { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); min-height: 52px; }
-  .schedule-bar span { display: grid; place-items: center; border: 1px solid var(--rule); font-size: 17px; }
-  .schedule-bar .schedule-first { grid-column: 1 / 6; }
-  .schedule-bar .schedule-priority { grid-column: 6 / 7; border-color: var(--accent); background: var(--accent-soft); }
-  .schedule-bar .schedule-last { grid-column: 7 / 9; }
-  .schedule-ticks { display: flex; justify-content: space-between; margin-top: 6px; color: var(--muted); font: 12px var(--font-mono); }
+  .plan { max-width: 600px; margin-inline: auto; font-size: 13px; line-height: 1.5; }
+  .plan svg { display: block; width: 100%; margin-top: 14px; }
+  .tick { stroke: var(--rule); }
+  .hour { fill: var(--faint); font: 12px var(--font-mono); text-anchor: middle; }
+  .job { fill: var(--rule-strong); }
+  .job.first { fill: var(--accent); }
+  .wait { stroke: var(--rule-strong); stroke-width: 2; stroke-dasharray: 1 5; stroke-linecap: round; }
+  .came { fill: var(--bg); stroke: var(--muted); stroke-width: 2; }
+  .job-name { fill: var(--text); font-size: 15px; dominant-baseline: central; }
+  .job-name tspan { fill: var(--muted); font: 12px var(--font-mono); }
 </style>
-<div class="schedule-plot" role="img" aria-label="A 从 0 执行到 5，C 从 5 执行到 6，B 从 6 执行到 8">
-  <div class="schedule-bar"><span class="schedule-first">A</span><span class="schedule-priority">C</span><span class="schedule-last">B</span></div>
-  <div class="schedule-ticks"><span>0</span><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span><span>8</span></div>
-</div>
+<section class="plan" aria-label="三种排法下，三个任务什么时候到、等了多久、什么时候执行">
+  <div class="seg" role="group" aria-label="排法">
+    <button type="button" aria-pressed="true">题目的规则</button>
+    <button type="button" aria-pressed="false">只按到达时间</button>
+    <button type="button" aria-pressed="false">只按优先级</button>
+  </div>
+  <svg role="img"></svg>
+</section>
+<script>
+const jobs = [{ name: 'A', t: 0, d: 5, p: 3 }, { name: 'B', t: 1, d: 2, p: 2 }, { name: 'C', t: 2, d: 1, p: 1 }];
+const plans = [{ A: 0, B: 6, C: 5 }, { A: 0, B: 5, C: 7 }, { A: 5, B: 3, C: 2 }];
+const root = document.querySelector('.plan'), svg = root.querySelector('svg'), buttons = root.querySelectorAll('button');
+let width = 0;
+const move = glide({ ...plans[0] }, (at) => {
+  if (!width) return;
+  const x = (t) => 64 + t * (width - 72) / 10;
+  svg.innerHTML = Array.from({ length: 11 }, (_, t) => `<line class="tick" x1="${x(t)}" x2="${x(t)}" y1="0" y2="112"/><text class="hour" x="${x(t)}" y="130">${t}</text>`).join('') +
+    jobs.map(({ name, t, d, p }, i) => {
+      const y = 20 + i * 36, start = Math.max(t, at[name]);
+      return `<text class="job-name" x="0" y="${y}">${name} <tspan dx="4">p=${p}</tspan></text>` +
+        `<line class="wait" x1="${x(t)}" x2="${x(start)}" y1="${y}" y2="${y}"/><rect class="job${p === 1 ? ' first' : ''}" x="${x(start)}" y="${y - 10}" width="${x(d) - x(0)}" height="20" rx="4"/>` +
+        `<circle class="came" cx="${x(t)}" cy="${y}" r="4.5"/>`;
+    }).join('');
+}, 10);
+function pick(i, now) {
+  buttons.forEach((b, j) => b.setAttribute('aria-pressed', String(i === j)));
+  svg.setAttribute('aria-label', jobs.map(({ name, d }) => `${name} 从 ${plans[i][name]} 执行到 ${plans[i][name] + d}`).join('，'));
+  move(plans[i], now);
+}
+buttons.forEach((b, i) => b.addEventListener('click', () => pick(i)));
+new ResizeObserver(([{ contentRect }]) => {
+  width = contentRect.width;
+  svg.setAttribute('viewBox', `0 0 ${width} 134`);
+  move({}, true);
+}).observe(svg);
+pick(0, true);
+</script>
 ```
 
-按到达时间直接分配，会错误地让 B 先于 C 执行；把所有任务直接按优先级排序，又会把尚未到达的任务算进去。优先级比较的范围必须是当前已经到达、尚未开始执行的同类型任务。
+只按到达时间排，B 会跑到 C 前面。只按优先级排，设备会空等着还没到的 C，把早就到了的 A 晾在一边。能参与比较的，只有已经到达、还没开始执行的同类型任务。
 
 ### 解题思路
 
@@ -211,7 +271,7 @@ int main() {
 这份实现假设每种有任务的类型至少有一台对应设备，执行时长为正。代码先读 `m n`，再读 `m` 个设备类型，最后读 `n` 行 `t c d p`。任务编号按输入顺序记下来，最后也按这个顺序输出。
 
 <details>
-<summary>展开事件模拟实现</summary>
+<summary>事件模拟实现</summary>
 
 ```cpp
 #include <algorithm>

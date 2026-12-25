@@ -24,7 +24,7 @@ test('滚动动画在压缩后的样式里仍绑定滚动时间线', async ({ pa
   expect(timelines).toMatchObject({
     'name-dock': 'ScrollTimeline',
     'wordmark-in': 'ScrollTimeline',
-    'sheet-in': 'ViewTimeline',
+    'entry-in': 'ViewTimeline',
     peek: 'ViewTimeline',
   });
 });
@@ -59,27 +59,61 @@ test('首页的名字随滚动缩进页眉，与站名重合', async ({ page }) 
     .toBeLessThan(2);
 });
 
-test('悬停条目时纸片垫在它下面，换一条就滑过去', async ({ page }) => {
+test('悬停或聚焦条目时，标记停在它的文字旁边，换一条就滑过去', async ({
+  page,
+}) => {
   await page.goto('/life/');
   await page.evaluate(() => document.fonts.ready);
-  const sheetOffset = (index: number) =>
-    page.locator('.sheet-list').evaluate((list, index) => {
-      const entry = list.children[index] as HTMLElement;
-      const sheet = getComputedStyle(list, '::before');
-      return sheet.opacity === '1'
-        ? Math.abs(parseFloat(sheet.top) - entry.offsetTop) +
-            Math.abs(parseFloat(sheet.height) - entry.offsetHeight)
+  const markOffset = (index: number) =>
+    page.locator('.entry-list').evaluate((list, index) => {
+      const text = list.children[index]
+        .querySelector('.entry-text')!
+        .getBoundingClientRect();
+      const top = text.top - list.getBoundingClientRect().top;
+      const mark = getComputedStyle(list, '::before');
+      return mark.opacity === '1'
+        ? Math.abs(parseFloat(mark.top) - top) +
+            Math.abs(parseFloat(mark.height) - text.height)
         : Infinity;
     }, index);
   for (const index of [0, 1]) {
     // Not hover(): that may scroll, which leaves the pointer on another entry.
     const entry = (await page
-      .locator('.sheet-list > li')
+      .locator('.entry-list > li')
       .nth(index)
       .boundingBox())!;
     await page.mouse.move(entry.x + 200, entry.y + 40);
-    await expect.poll(() => sheetOffset(index)).toBeLessThan(2);
+    await expect.poll(() => markOffset(index)).toBeLessThan(2);
   }
+
+  // Leaving fades it out; the keyboard brings it back.
+  await page.mouse.move(640, 4);
+  await expect.poll(() => markOffset(1)).toBe(Infinity);
+  await page.keyboard.press('Tab');
+  await page.locator('.entry-list a').first().focus();
+  await expect.poll(() => markOffset(0)).toBeLessThan(2);
+});
+
+test('目录的标记停在正在读的一节旁边', async ({ page }) => {
+  await page.goto('/posts/reader/');
+  await page.evaluate(() => document.fonts.ready);
+  const link = page
+    .locator('.toc-sidebar')
+    .getByRole('link', { name: 'Tabs', exact: true });
+  await link.click();
+  await expect(link).toHaveAttribute('aria-current', 'location');
+  await expect
+    .poll(() =>
+      link.evaluate((link) => {
+        const list = link.closest('.toc-list')!;
+        const mark = getComputedStyle(list, '::before');
+        const box = link.getBoundingClientRect();
+        const top = box.top - list.getBoundingClientRect().top;
+        const middle = parseFloat(mark.top) + parseFloat(mark.height) / 2;
+        return Math.abs(middle - (top + box.height / 2));
+      }),
+    )
+    .toBeLessThan(2);
 });
 
 test('筛选后留下的条目从原来的位置滑到新位置', async ({ page }) => {

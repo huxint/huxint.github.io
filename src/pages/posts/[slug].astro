@@ -7,7 +7,6 @@ import '../../styles/post.css';
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import ArticleToc from '../../components/ArticleToc.astro';
 import ImageViewer from '../../components/ImageViewer.astro';
-import Icon from '../../components/Icon.astro';
 import { site } from '../../data/site';
 import { inlineHtml, inlineText } from '../../lib/inline-markdown';
 import {
@@ -134,11 +133,6 @@ const structuredArticle = {
           </nav>
         )
       }
-      <p class="post-end">
-        <a class="action-link" href="/rss.xml"
-          ><Icon name="rss" size={15} />通过 RSS 订阅</a
-        ><a class="action-link" href="#top">回到顶部 ↑</a>
-      </p>
     </footer>
   </main>
   <ImageViewer />

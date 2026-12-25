@@ -2,72 +2,111 @@
 title: "Pollard–Rho 质因数分解"
 description: "大数分解质因数，试除太慢。Pollard–Rho 用随机序列的碰撞找因子，判素数交给 Miller–Rabin。"
 pubDate: 2024-08-28T18:36:00+08:00
-updatedDate: 2026-10-20
+updatedDate: 2026-12-26
 tags: ["算法", "数论", "模板", "C++"]
 ---
 
-Pollard–Rho 先找任意非平凡因子，再递归拆分两半；素数由 [Miller–Rabin](/posts/miller-rabin/) 判断。这样不用试除到平方根。
+分解一个 64 位整数，试除到 $\sqrt n$ 太慢。Pollard–Rho 先找出任意一个因子，把数拆成两半，再对两半继续拆，直到剩下的都是质数。
 
 ## 不知道因子，怎么找到它
 
-先生成一个不断取模的序列：
+从某个数出发，反复平方再加上常数 $c$，得到一串看起来随机的数：
 
 $$
 x_{i+1}=(x_i^2+c)\bmod n.
 $$
 
-若两个状态模某个质因子 $p$ 相等，它们的差就是 $p$ 的倍数。我们不知道 $p$，但可以用 GCD 提取共有因子：
+设 $p$ 是 $n$ 的一个质因子。如果其中两个数模 $p$ 相等，它们的差就是 $p$ 的倍数，和 $n$ 求一次 GCD 就能把因子取出来：
 
 $$
 g=\gcd(|x_i-x_j|,n).
 $$
 
-例如 $n=91$、$c=1$，从 $2$ 出发。下排只用于解释，算法不需要提前知道 $7$：
+比如 $n=91$，$c=1$，从 2 出发得到 2、5、26。后两个的差是 21，$\gcd(21,91)=7$，因子就有了，而我们并不需要提前知道 7。
 
-```render html
-<style>.rho-scene svg { display: block; width: 100%; } .rho-scene { --factor: #386f9b; } :root[data-theme="dark"] .rho-scene { --factor: #8ebce2; }</style>
-<div class="rho-scene"></div>
-<script>
-  const scene=document.querySelector('.rho-scene');
-  function draw() {
-    const w=scene.clientWidth, points=[w*.15,w*.5,w*.85];
-    scene.innerHTML=`<svg viewBox="0 0 ${w} 268" role="img" aria-label="序列 2、5、26。5 与 26 模 7 相等，差 21 与 91 的最大公约数是 7">
-      <defs><marker id="rho-head" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M1 1L8 5L1 9" fill="none" stroke="var(--muted)" stroke-width="1.5"/></marker></defs>
-      ${points.map((x,i)=>`<text x="${x}" y="47" text-anchor="middle" fill="var(--text)" font-family="var(--font-mono)" font-size="30">${[2,5,26][i]}</text><path d="M${x} 66v45" stroke="var(--rule-strong)" stroke-dasharray="3 4" marker-end="url(#rho-head)"/>${i?`<circle cx="${x}" cy="146" r="24" fill="var(--factor)" opacity=".12"/>`:''}<text x="${x}" y="155" text-anchor="middle" fill="${i?'var(--factor)':'var(--muted)'}" font-family="var(--font-mono)" font-size="26">${[2,5,5][i]}</text>`).join('')}
-      ${points.slice(1).map((x,i)=>`<path d="M${points[i]+28} 36H${x-28}" stroke="var(--rule-strong)" marker-end="url(#rho-head)"/>`).join('')}
-      <text x="${points[0]}" y="196" text-anchor="middle" fill="var(--muted)" font-size="13">模 7</text><path d="M${points[1]} 183v12H${points[2]}v-12" fill="none" stroke="var(--factor)"/>
-      <text x="${(points[1]+points[2])/2}" y="219" text-anchor="middle" fill="var(--factor)" font-size="13">余数碰撞</text>
-      <text x="${w/2}" y="262" text-anchor="middle" fill="var(--text)" font-size="18">gcd(26 − 5, 91) = 7</text>
-    </svg>`;
-  }
-  new ResizeObserver(draw).observe(scene);
-</script>
-```
-
-**不必等模 $n$ 的序列重复，模某个因子的余数可以先碰撞。**
+模 $p$ 只有 $p$ 种余数，按生日悖论估计，大约 $\sqrt p$ 步就会撞上一次，比整串数模 $n$ 重复要早得多。
 
 ## 为什么用快慢指针
 
-慢指针走一步、快指针走两步，每轮检查差值的 GCD。模某个因子看，序列最终成环，快慢指针便有机会相遇。
+每来一个新数都和前面所有数比一遍，又太慢了。好在下一个数只由当前的数决定，模 $p$ 的余数一旦重复，后面就会一直绕圈，画出来像字母 ρ。慢指针每轮走一步，快指针走两步，进了圈迟早会相遇：
 
-GCD 的结果对应三种情况：
+```render html title="$n=2911=41\times71$，$c=3$。圆圈里是模 41 的余数，算法自己看不到"
+<style>
+  .rho { max-width: 560px; margin-inline: auto; font-size: 13px; line-height: 1.5; }
+  .rho svg { display: block; width: 100%; }
+  .path { fill: none; stroke: var(--rule-strong); stroke-width: 1.5; }
+  .node { fill: var(--bg); stroke: var(--rule-strong); stroke-width: 1.5; }
+  .num { fill: var(--text); font: 13px var(--font-mono); text-anchor: middle; dominant-baseline: central; }
+  .slow, .fast { fill: none; stroke-width: 3; }
+  .slow { stroke: var(--blue); } .fast { stroke: var(--accent); }
+  .now { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 20px; margin-top: 12px; min-height: 22px; font: 14px var(--font-mono); }
+  .now .x { color: var(--blue); } .now .y { color: var(--accent-ink); }
+  .now .found { font-weight: 600; }
+  .now small { color: var(--muted); font: 13px var(--font-sans); }
+</style>
+<section class="rho" aria-label="慢指针走一步，快指针走两步，第 8 轮在圈里相遇，GCD 得到因子 41">
+  <svg role="img" aria-label="模 41 的余数先走 4 步，再进入长度为 8 的圈"></svg>
+  <div class="now"><output></output><small></small></div>
+  <div class="timeline" data-ms="7200" data-auto>
+    <button type="button" class="play" aria-label="播放"></button>
+    <input type="range" min="0" max="8" step="any" value="8" aria-label="走了几轮" />
+  </div>
+</section>
+<script>
+const N = 2911, P = 41, TAIL = 4, LOOP = 8, R = 13;
+const next = (v) => (v * v + 3) % N, gcd = (a, b) => (b ? gcd(b, a % b) : a);
+const seq = [2];
+while (seq.length <= 16) seq.push(next(seq.at(-1)));
+const root = document.querySelector('.rho'), svg = root.querySelector('svg'), range = root.querySelector('input');
+const out = root.querySelector('output'), round = root.querySelector('small');
+let width = 0, rings = [];
 
-| 结果 | 含义 | 下一步 |
-| --- | --- | --- |
-| $g=1$ | 这次差值没有暴露因子 | 继续走 |
-| $1<g<n$ | 找到了真正的因子 | 分别处理 $g$ 和 $n/g$ |
-| $g=n$ | 两边重合得太彻底，没拆开 | 换起点和 $c$，重新尝试 |
+let cx, cy, big;
+const onLoop = (s) => { const a = (145 + s * 360 / LOOP) * Math.PI / 180; return [cx + big * Math.cos(a), cy + big * Math.sin(a)]; };
+function place(s) {
+  if (s >= TAIL) return onLoop(s - TAIL);
+  const [x, y] = onLoop(0), t = s / TAIL;
+  return [22 + (x - 22) * t, cy + big + (y - cy - big) * t * t];
+}
+function build() {
+  big = Math.min(104, width * 0.27);
+  cx = width - big - 24;
+  cy = big + 24;
+  const tail = Array.from({ length: 41 }, (_, i) => place(i / 10).join(' '));
+  svg.setAttribute('viewBox', `0 0 ${width} ${2 * big + 48}`);
+  svg.innerHTML = `<circle class="path" cx="${cx}" cy="${cy}" r="${big}"/><path class="path" d="M${tail.join('L')}"/>` +
+    Array.from({ length: TAIL + LOOP }, (_, i) => { const [x, y] = place(i); return `<circle class="node" cx="${x}" cy="${y}" r="${R}"/><text class="num" x="${x}" y="${y}">${seq[i] % P}</text>`; }).join('') +
+    `<circle class="fast" r="${R + 6}"/><circle class="slow" r="${R + 2}"/>`;
+  rings = [svg.querySelector('.slow'), svg.querySelector('.fast')];
+  draw();
+}
+function draw() {
+  const t = Number(range.value), k = Math.floor(t + 1e-6);
+  // 每轮先停一会儿，再走
+  const hop = Math.max(0, (t - k - 0.4) / 0.6), at = k + hop * hop * (3 - 2 * hop);
+  rings.forEach((ring, i) => { const [x, y] = place(at * (i + 1)); ring.setAttribute('cx', x); ring.setAttribute('cy', y); });
+  const x = seq[k], y = seq[2 * k], g = gcd(Math.abs(x - y), N);
+  round.textContent = k ? `第 ${k} 轮` : '出发';
+  out.innerHTML = k ? `gcd(|<span class="x">${x}</span> − <span class="y">${y}</span>|, ${N}) = <span class="${g > 1 ? 'found' : ''}">${g}</span>` : `<span class="x">${x}</span> <span class="y">${y}</span>`;
+}
+range.addEventListener('input', draw);
+new ResizeObserver(([{ contentRect }]) => {
+  if (contentRect.width !== width) { width = contentRect.width; build(); }
+}).observe(svg);
+</script>
+```
 
-这是一种随机化分解方法。把模最小质因子 $p$ 的序列近似看成随机映射时，生日悖论提示大约 $\sqrt p$ 量级就可能碰撞；这是理解速度的启发，不是每次运行的步数保证。代码中的重试对应第三种结果。
+GCD 有三种结果：
+
+- $g=1$，还没撞上，继续走。
+- $1<g<n$，找到了一个因子。
+- $g=n$，所有质因子同时撞上了，没能拆开。换个起点和 $c$ 重来。
 
 ## 拼成完整的质因数分解
 
-素数直接记录；合数用 Rho 拆开后递归；到 $1$ 停止。拆出的因子不保证是质数。最后排序，重复次数就是指数。
+是质数就记下来，不是就用 Rho 拆成两半分别处理，最后排个序。质数用 Miller–Rabin 判断，对 64 位整数取固定的七个基底就不会误判。
 
-下面保留常规模乘、快慢指针和递归。Miller–Rabin 的七个基底用于整个 `uint64_t` 范围；代码需要支持 `__uint128_t` 的 GCC / Clang，按 C++20 编译，输入约定为正整数。
-
-<details>
-<summary>展开完整实现：逐行输入整数，输出它的质因子（含重复）</summary>
+`next` 里的乘法和加法要一起放在 128 位里算。如果先把乘积取模再加 `c`，接近上界时 64 位还是会溢出。按 C++20 编译。
 
 ```cpp
 #include <array>
@@ -170,13 +209,8 @@ int main() {
 }
 ```
 
-</details>
-
-例如输入 `360`，输出 `2 2 2 3 3 5`，对应 $360=2^3\times3^2\times5$。有了这份分解，因子个数和欧拉函数再按各自公式计算即可，不需要把它们都塞进分解模板。
-
-注意 `next` 中连加法一起放在 128 位里计算。如果只让乘法先取模，再用 64 位执行 `+ c`，接近上界时仍可能溢出。
+输入 `360`，输出 `2 2 2 3 3 5`。
 
 ## 参考
 
 - [CP-Algorithms：Integer factorization](https://cp-algorithms.com/algebra/factorization.html#pollards-rho-algorithm)
-- [Miller–Rabin 素性测试](/posts/miller-rabin/)

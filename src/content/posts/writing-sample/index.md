@@ -2,7 +2,7 @@
 title: "Markdown 排版样例"
 description: "写作时可参考的公式、代码、内嵌图示与 Markdown 语法。"
 pubDate: 2026-09-06
-updatedDate: 2026-10-20
+updatedDate: 2026-12-26
 tags: ["写作"]
 draft: true
 ---
@@ -39,7 +39,7 @@ draft: true
 > [!THEOREM] 费马小定理
 > 若 $p$ 是质数且 $p\nmid a$，则 $a^{p-1}\equiv 1\pmod p$。
 
-> [!PROOF]- 点开看证明
+> [!PROOF]- 证明
 > $a,2a,\dots,(p-1)a$ 模 $p$ 两两不同，恰好是 $1,2,\dots,p-1$ 的一个排列。两边连乘，约去 $(p-1)!$ 即得。
 
 ## 标签页
@@ -317,13 +317,12 @@ SVG 可以使用 `currentColor` 和文章的 CSS 变量，随主题一起变化�
 
 ### HTML 与 Canvas
 
-下面的柱形图由 Canvas 绘制。拖动滑块会改变数值，切换主题会重绘；整块内容沿用文章字体和颜色，按内容自动撑高。
+下面的柱形图由 Canvas 绘制，切换主题时会重绘。整块内容沿用文章的字体和颜色，按内容自动撑高，滑块、按钮这些控件也有现成的样式。
 
-```render html title="拖动滑块，观察平方的增长"
+```render html title="前 $n$ 个平方数"
 <style>
   .square-demo { padding-block: 12px; }
   .square-demo label { display: flex; align-items: center; gap: 16px; }
-  .square-demo input { flex: 1; min-width: 0; accent-color: var(--accent); }
   .square-demo output { min-width: 6em; font-variant-numeric: tabular-nums; }
   .square-demo canvas { display: block; width: 100%; margin-bottom: 16px; }
 </style>
@@ -373,12 +372,11 @@ SVG 可以使用 `currentColor` 和文章的 CSS 变量，随主题一起变化�
 </script>
 ```
 
-`render html` 里的公式和正文用同一套写法：`$…$`、`\(…\)` 是行内公式，`$$…$$`、`\[…\]` 是独立公式，都由 KaTeX 排版。脚本后来写进页面的公式也会自动渲染，所以拖动滑块时可以直接拼一段 TeX。不想被当成公式的地方，加上 `data-no-math`，或放进 `<code>`。
+`render html` 里的公式和正文用同一套写法：`$…$`、`\(…\)` 是行内公式，`$$…$$`、`\[…\]` 是独立公式，都由 KaTeX 排版。脚本后来写进页面的公式也会自动渲染，所以可以直接拼一段 TeX。不想被当成公式的地方，加上 `data-no-math`，或放进 `<code>`。
 
-```render html title="拖动滑块，公式跟着重排"
+```render html title="等差数列求和"
 <style>
   .sum-demo label { display: flex; align-items: center; gap: 16px; }
-  .sum-demo input { flex: 1; min-width: 0; accent-color: var(--accent); }
 </style>
 <div class="sum-demo">
   <p>等差数列求和 $\sum_{i=1}^{n} i = \frac{n(n+1)}{2}$，取不同的 $n$：</p>

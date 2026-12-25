@@ -54,11 +54,6 @@
   background: transparent;
   color: var(--text);
   line-height: var(--leading-ui);
-  transition: background-color var(--dur-fast) ease;
-}
-.sticker-card:hover,
-.sticker-card.is-copied {
-  background: var(--surface);
 }
 .sticker-card img {
   margin-bottom: 4px;

@@ -8,24 +8,16 @@ const moments = await getMoments();
 const groups = Map.groupBy(moments, (moment) => yearOf(moment.data.date));
 ---
 
-<BaseLayout
-  title="生活"
-  description="huxint 的生活记录：照片、视频和随手写下的日常。"
->
+<BaseLayout title="生活" description="huxint 的生活记录。">
   <main class="page" id="main">
-    <PageHeader title="生活">
-      <p class="lede">拍下来的日常，和随手写下的只言片语。</p>
-    </PageHeader>
+    <PageHeader title="生活" />
     {
       moments.length ? (
         <>
           {[...groups].map(([year, moments], groupIndex) => (
             <section class="year-group">
-              <p class="year-label">
-                {year}
-                <small>{moments.length} 条</small>
-              </p>
-              <ol class="sheet-list" aria-label={`${year} 年的记录`}>
+              <p class="year-label">{year}</p>
+              <ol class="entry-list" aria-label={`${year} 年的记录`}>
                 {moments.map((moment, momentIndex) => (
                   <li>
                     <MomentPreview

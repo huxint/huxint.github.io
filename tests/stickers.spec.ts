@@ -174,7 +174,7 @@ test.describe('筛选', () => {
     await expect(shown).toHaveCount(1);
     await expect(shown.locator('code')).toHaveText(':rofl:');
     await expect(page.locator('[data-sticker-group]:visible')).toHaveCount(1);
-    await expect(count).toHaveText('找到 1 个。');
+    await expect(count).toHaveText('1 个');
 
     // The written form works with its colons, in either case and width.
     await filter.fill(':THUMBS_');

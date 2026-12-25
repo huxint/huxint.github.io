@@ -4,11 +4,11 @@ test('搜索只返回文章，清空关键词后重置结果和地址', async ({
   await page.goto('/');
   await page.getByRole('link', { name: '搜索文章', exact: true }).click();
   const input = page.getByRole('searchbox');
-  await expect(page.getByRole('status')).toHaveText('输入关键词开始搜索。');
+  await expect(page.getByRole('status')).toHaveText('');
 
   // The fixture article and the project page both contain this keyword.
   await input.fill('Orangutan');
-  await expect(page.getByRole('status')).toHaveText('找到 1 篇文章');
+  await expect(page.getByRole('status')).toHaveText('1 篇');
   await expect(page.locator('.search-results a')).toHaveCount(1);
   await expect(page.locator('.search-results a')).toHaveAttribute(
     'href',
@@ -17,7 +17,7 @@ test('搜索只返回文章，清空关键词后重置结果和地址', async ({
 
   await input.fill('');
   await expect(page.locator('.search-results li')).toHaveCount(0);
-  await expect(page.getByRole('status')).toHaveText('输入关键词开始搜索。');
+  await expect(page.getByRole('status')).toHaveText('');
   await expect(page).toHaveURL('/search/');
 });
 

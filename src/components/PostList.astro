@@ -2,7 +2,7 @@
 import 'katex/dist/katex.min.css';
 import type { Post } from '../lib/posts';
 import { inlineHtml } from '../lib/inline-markdown';
-import { readingMinutes, shortDate, tagHref, yearOf } from '../lib/posts';
+import { shortDate, yearOf } from '../lib/posts';
 interface Props {
   posts: Post[];
   headingLevel?: 'h2' | 'h3';
@@ -14,23 +14,19 @@ const groups = Map.groupBy(posts, (post) => yearOf(post.data.pubDate));
 {
   [...groups].map(([year, posts]) => (
     <section class="year-group">
-      <p class="year-label">
-        {year}
-        <small>{posts.length} 篇</small>
-      </p>
-      <ol class="sheet-list" aria-label={`${year} 年的文章`}>
+      <p class="year-label">{year}</p>
+      <ol class="entry-list" aria-label={`${year} 年的文章`}>
         {posts.map((post) => (
           <li class="year-entry post-item">
             <p class="entry-date">
               <time datetime={post.data.pubDate.toISOString()}>
                 {shortDate(post.data.pubDate)}
               </time>
-              <span>约 {readingMinutes(post.body)} 分钟</span>
             </p>
             <div class="post-body">
-              <Heading class="post-title entry-title">
+              <Heading class="post-title entry-title entry-text">
                 <a
-                  class="sheet-link inline-markdown"
+                  class="entry-link inline-markdown"
                   href={`/posts/${post.id}/`}
                   set:html={inlineHtml(post.data.title)}
                 />
@@ -40,11 +36,6 @@ const groups = Map.groupBy(posts, (post) => yearOf(post.data.pubDate));
                 class="post-summary summary inline-markdown"
                 set:html={inlineHtml(post.data.description)}
               />
-              <p class="tag-links">
-                {post.data.tags.map((tag) => (
-                  <a href={tagHref(tag)}>{tag}</a>
-                ))}
-              </p>
             </div>
           </li>
         ))}
@@ -55,7 +46,7 @@ const groups = Map.groupBy(posts, (post) => yearOf(post.data.pubDate));
 
 <style>
   .post-item {
-    padding-block: 20px;
+    padding-block: 18px;
   }
   .post-title {
     font-size: var(--text-2xl);
@@ -65,19 +56,14 @@ const groups = Map.groupBy(posts, (post) => yearOf(post.data.pubDate));
     vertical-align: 3px;
   }
   .post-summary {
-    margin-top: 4px;
-  }
-  .tag-links {
-    position: relative;
-    width: fit-content;
-    margin-top: 6px;
+    margin-top: 2px;
   }
   .post-summary :global(a) {
     position: relative;
   }
   @media (max-width: 720px) {
     .post-item {
-      padding-block: 14px;
+      padding-block: 13px;
     }
     .post-title {
       font-size: var(--text-xl);

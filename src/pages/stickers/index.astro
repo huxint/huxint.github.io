@@ -8,16 +8,11 @@ import '../../styles/stickers.css';
 
 <BaseLayout
   title="表情"
-  description="huxint 博客的纸墨简笔表情：在文章里写 :名字: 就会显示对应的贴纸。"
+  description="huxint 博客里用的表情。"
   renderExpect="#page-header"
 >
   <main class="page" id="main">
-    <PageHeader title="表情">
-      <p class="lede">
-        在文章、标题和描述里写 <code>:名字:</code
-        >，就会换成对应的纸墨简笔贴纸。带字的梗图在文字里显示得更大，单独占一行时都会放大。
-      </p>
-    </PageHeader>
+    <PageHeader title="表情" />
     <div class="sticker-toolbar rail-grid">
       <div class="sticker-filter">
         <label class="field sticker-search">
@@ -25,7 +20,7 @@ import '../../styles/stickers.css';
           <span class="sr-only">筛选表情</span>
           <input
             type="search"
-            placeholder="筛选名字、配字或写法"
+            placeholder="筛选"
             autocomplete="off"
             spellcheck="false"
             data-sticker-filter
@@ -34,7 +29,7 @@ import '../../styles/stickers.css';
           <kbd class="key" aria-hidden="true">/</kbd>
         </label>
         <p class="sticker-count" data-sticker-count>
-          共 {stickers.length} 个，点一下复制写法。
+          {stickers.length} 个
         </p>
       </div>
     </div>
@@ -49,7 +44,6 @@ import '../../styles/stickers.css';
           >
             <h2 class="rail label" id={group.id}>
               {group.label}
-              <small>{members.length} 个</small>
             </h2>
             <ul class="sticker-grid">
               {members.map((sticker) => (
@@ -67,6 +61,7 @@ import '../../styles/stickers.css';
                   <button
                     class="sticker-card"
                     type="button"
+                    title="复制"
                     data-sticker-code={`:${sticker.id}:`}
                   >
                     <img

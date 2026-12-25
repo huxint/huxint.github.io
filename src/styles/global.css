@@ -14,6 +14,9 @@
   --accent: #b85a31;
   --accent-ink: #893c1d;
   --accent-soft: #f3e2d5;
+  /* For figures, where one accent cannot tell two things apart. */
+  --blue: #356f9b;
+  --green: #36755d;
   --portrait-bg: #ece5d8;
   --portrait-border: #ddd3c2;
   --shadow:
@@ -54,7 +57,7 @@
   --text-md: 0.9375rem; /* 15  navigation, summaries */
   --text-base: 1rem; /* 16  paragraphs outside articles */
   --text-prose: 1.0625rem; /* 17  article text */
-  --text-lg: 1.125rem; /* 18  ledes */
+  --text-lg: 1.125rem; /* 18 */
   --text-xl: 1.25rem; /* 20  entry titles, h3 */
   --text-2xl: 1.5rem; /* 24  section titles, h2 */
   --text-3xl: clamp(1.75rem, 1.2rem + 2.2vw, 2.5rem); /* 28–40  page titles */
@@ -149,6 +152,8 @@
   --accent: #df9b6f;
   --accent-ink: #edb690;
   --accent-soft: #30251e;
+  --blue: #95bfdc;
+  --green: #8ac9ab;
   --portrait-bg: #232328;
   --portrait-border: #35343b;
   --shadow: 0 1px 2px rgb(0 0 0 / 0.38), 0 20px 48px -32px rgb(0 0 0 / 0.82);
@@ -332,18 +337,7 @@ small {
   position: sticky;
   top: calc(var(--header-height) + 12px);
   align-self: start;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
   padding-top: 24px;
-}
-.year-label small {
-  color: var(--faint);
-  font-family: var(--font-sans);
-  font-size: var(--text-sm);
-  font-weight: var(--weight-regular);
-  line-height: var(--leading-ui);
-  letter-spacing: 0;
 }
 .year-entry {
   position: relative;
@@ -370,66 +364,81 @@ small {
   font-family: var(--font-mono);
   font-size: var(--text-sm);
   font-variant-numeric: tabular-nums;
+  transition: color var(--dur-base) ease;
 }
 
-/* One sheet of paper lies under whichever entry the pointer is on, and slides
-   along as it moves. A title's link covers its whole entry. */
-.sheet-list {
-  position: relative;
-  isolation: isolate;
-}
-.sheet-list > li {
+/* Lists of entries. A title's link covers its whole entry, and one mark stands
+   beside the text of the entry that the pointer or the keyboard is on, sliding
+   along as that changes. */
+.entry-list {
+  --mark: calc(var(--gutter) / -2);
   position: relative;
 }
-.sheet-link::after {
+.entry-list > li {
+  position: relative;
+}
+.entry-link::after {
   content: '';
   position: absolute;
   inset: 0;
 }
 @media (hover: hover) and (min-width: 721px) {
-  .sheet-list::before {
+  .entry-list::before {
     content: '';
     position: absolute;
-    position-anchor: --sheet;
-    inset: anchor(top) -20px anchor(bottom);
-    z-index: -1;
-    border-radius: var(--radius-lg);
-    background: var(--bg-raised);
-    box-shadow: var(--shadow);
+    position-anchor: --entry;
+    top: anchor(top);
+    bottom: anchor(bottom);
+    left: var(--mark);
+    width: 2px;
+    border-radius: 1px;
+    background: var(--accent);
     opacity: 0;
-    /* Hold still while fading out: without an anchor there is no place. */
+    transform: scaleY(0);
+    /* Hold still while leaving: without an anchor there is no place. */
     transition:
       opacity var(--dur-base) ease,
-      inset 0s var(--dur-base) allow-discrete;
+      transform var(--dur-base) var(--ease-out),
+      top 0s var(--dur-base) allow-discrete,
+      bottom 0s var(--dur-base) allow-discrete;
   }
-  .sheet-list:has(> li:hover)::before {
+  .entry-list:has(> li:hover, :focus-visible)::before {
     opacity: 1;
+    transform: none;
     transition:
       opacity var(--dur-base) ease,
-      inset 360ms var(--ease-smooth);
+      transform 360ms var(--ease-smooth),
+      top 360ms var(--ease-smooth),
+      bottom 360ms var(--ease-smooth);
   }
-  .sheet-list > li:hover {
-    anchor-name: --sheet;
+  .entry-list > li:is(:hover, :has(:focus-visible)) .entry-text {
+    anchor-name: --entry;
+  }
+  .entry-list:has(> li:hover) > li:not(:hover) .entry-text {
+    anchor-name: none;
+  }
+  .entry-list > li:hover .entry-date time {
+    color: var(--text);
   }
 }
-/* Entries come up out of the bottom edge as they are scrolled in. */
+/* Entries settle into place as they are scrolled in. */
 @media screen and (prefers-reduced-motion: no-preference) {
   @supports (animation-timeline: view()) {
-    .sheet-list > li {
+    .entry-list > li {
       /* Longhands, here and wherever a timeline is set: the build's minifier
          folds a timeline into the shorthand, and browsers reject that. */
-      animation-name: sheet-in;
+      animation-name: entry-in;
       animation-timing-function: linear;
       animation-fill-mode: both;
       animation-timeline: view();
-      animation-range: entry 0px entry 150px;
+      animation-range: entry 0px entry 120px;
     }
   }
 }
-@keyframes sheet-in {
+@keyframes entry-in {
   from {
     opacity: 0;
-    transform: translateY(36px);
+    transform: translateY(20px);
   }
 }
 
@@ -473,12 +482,6 @@ small {
 }
 :is(.section-title, .entry-title) a:hover {
   color: var(--accent-ink);
-}
-.lede {
-  max-width: 36em;
-  color: var(--muted);
-  font-size: var(--text-base);
-  line-height: var(--leading-body);
 }
 .summary {
   color: var(--muted);
@@ -573,17 +576,12 @@ small {
   color: var(--muted);
   transition: color var(--dur-fast) ease;
 }
-.action-link.is-primary {
-  color: var(--accent-ink);
-  font-weight: var(--weight-medium);
-}
 .action-link:hover {
   color: var(--accent-ink);
 }
 .action-link svg {
   transition: transform var(--dur-spring) var(--ease-spring);
 }
-.action-link.is-primary:hover svg:last-child,
 a:hover > .action-link svg:last-child {
   transform: translateX(3px);
 }
@@ -678,29 +676,34 @@ a:hover > .action-link svg:last-child {
   opacity: 0.6;
   cursor: progress;
 }
-/* A text field with its icon and shortcut inside one border. */
+/* A text field with its icon and shortcut on one line, which is drawn over in
+   the accent while it is being typed into. */
 .field {
+  position: relative;
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
   min-width: 0;
   height: 44px;
-  padding: 0 12px 0 14px;
-  border: 1px solid var(--rule-strong);
-  border-radius: var(--radius-md);
-  background: var(--bg-raised);
+  border-bottom: 1px solid var(--rule-strong);
   color: var(--faint);
-  transition:
-    border-color var(--dur-fast) ease,
-    box-shadow var(--dur-base) ease;
+  transition: color var(--dur-base) ease;
 }
-.field:hover {
-  border-color: color-mix(in srgb, var(--rule-strong) 60%, var(--accent));
+.field::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 -1px;
+  height: 2px;
+  background: var(--accent);
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 420ms var(--ease-smooth);
 }
 .field:focus-within {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 13%, transparent);
   color: var(--accent-ink);
+}
+.field:focus-within::after {
+  transform: none;
 }
 .field input {
   flex: 1;
@@ -722,17 +725,17 @@ a:hover > .action-link svg:last-child {
 .field input::-webkit-search-cancel-button {
   display: none;
 }
+.field .key {
+  transition: opacity var(--dur-fast) ease;
+}
 .field:focus-within .key {
-  visibility: hidden;
+  opacity: 0;
 }
 .field.is-large {
-  height: 56px;
-  padding-inline: 18px 14px;
-  gap: 12px;
-  border-radius: var(--radius-lg);
+  height: 60px;
 }
 .field.is-large input {
-  font-size: var(--text-prose);
+  font-size: var(--text-xl);
 }
 
 /* An emote sits in the line like a character. The art is detailed, so it needs
@@ -872,9 +875,6 @@ a:hover > .action-link svg:last-child {
   }
   .year-label {
     position: static;
-    flex-direction: row;
-    align-items: baseline;
-    gap: 10px;
     padding: 0 0 6px;
   }
   .pager {

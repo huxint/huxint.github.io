@@ -4,6 +4,8 @@ import monoFont from '@fontsource-variable/jetbrains-mono/files/jetbrains-mono-l
 import mathMainFont from 'katex/dist/fonts/KaTeX_Main-Regular.woff2?url';
 import mathItalicFont from 'katex/dist/fonts/KaTeX_Math-Italic.woff2?url';
 import { MATH } from '../lib/math-pattern.mjs';
+import figureStyle from '../styles/figure.css?inline';
+import { figureRuntime } from './figure-runtime';
 
 type Katex = typeof import('katex').default;
 
@@ -47,28 +49,8 @@ if (figures.length > 0) {
     fontFace('KaTeX_Main', '400', 'normal', mathMainFont) +
     fontFace('KaTeX_Math', '400', 'italic', mathItalicFont);
 
-  // The host owns vertical scrolling, so viewport scrollbars must not narrow
-  // the measurement. Media queries see the frame, which on phones is the
-  // viewport less 40px of page margin: 680px matches the 720px prose breakpoint.
-  // Block padding (negated in prose.css) gives top/bottom focus rings room;
-  // left/right rings that would cross an edge switch to inset via focusin.
-  const baseStyle = `${uiFonts}
-    *,*::before,*::after{box-sizing:border-box}
-    html{background:transparent;overflow-y:clip}
-    body{display:flow-root;margin:0;padding:6px 0;min-width:0;background:transparent;color:var(--text);font:17px/1.9 var(--font-sans);font-optical-sizing:auto;overflow-wrap:break-word;-webkit-font-smoothing:antialiased}
-    body>svg{display:block;margin-inline:auto}
-    b,strong,th{font-weight:600}
-    sub,sup{line-height:0}
-    button,input,select,textarea{font:inherit;color:inherit}
-    code,pre,kbd,samp{font-family:var(--font-mono);font-variant-ligatures:none}
-    math{font-family:KaTeX_Main,var(--font-serif)}
-    math mi{font-family:KaTeX_Math;font-style:italic;text-transform:none}
-    math mtext{font-family:var(--font-sans)}
-    img,svg,canvas{max-width:100%;height:auto}
-    :focus-visible{outline:2px solid var(--accent);outline-offset:4px}
-    [data-ring-inside]{outline-offset:-2px!important}
-    @media(max-width:680px){body{font-size:16px;line-height:1.85}}
-  `;
+  const baseStyle = uiFonts + figureStyle;
+  const baseScript = `(${figureRuntime})()`;
   const mathExtraStyle =
     '.katex{font-size:1.055em}.math-display{display:block;margin:1em 0;overflow-x:auto;overflow-y:hidden;text-align:center}.math-display>.katex-display{margin:0}';
   const SKIPPED =
@@ -100,6 +82,23 @@ if (figures.length > 0) {
       }
     },
     { rootMargin: '200px 0px' },
+  );
+
+  // Tells a figure that the reader has got to it, or is about to print it.
+  function announce(frame: Element, printing = false): void {
+    const win = (frame as HTMLIFrameElement).contentWindow as
+      (Window & typeof globalThis) | null;
+    win?.dispatchEvent(new win.CustomEvent('arrive', { detail: printing }));
+  }
+  const arrivals = new IntersectionObserver(
+    (entries) => {
+      for (const { isIntersecting, target } of entries) {
+        if (!isIntersecting) continue;
+        arrivals.unobserve(target);
+        announce(target);
+      }
+    },
+    { rootMargin: '-30% 0px' },
   );
 
   function currentTheme(): { theme: string; css: string } {
@@ -247,7 +246,8 @@ if (figures.length > 0) {
   function syncTheme(frame: HTMLIFrameElement): void {
     const doc = frame.contentDocument;
     const win = frame.contentWindow;
-    if (!doc || !win) return;
+    // On the screen before it has been parsed; attachFrame gets to it then.
+    if (!doc?.documentElement || !win) return;
     const { theme, css } = currentTheme();
     if (doc.documentElement.dataset.theme === theme) return;
     doc.documentElement.dataset.theme = theme;
@@ -271,7 +271,7 @@ if (figures.length > 0) {
       : '';
     // Fragments go straight to the browser parser; full documents retain their attributes.
     if (!/<(?:!doctype\b|\/?(?:html|head|body)\b)/i.test(source))
-      return `<!doctype html><html lang="${document.documentElement.lang}" data-theme="${theme}"><head>${katexLink}<style>${style}</style><style id="article-render-theme">${css}</style>${source}</html>`;
+      return `<!doctype html><html lang="${document.documentElement.lang}" data-theme="${theme}"><head>${katexLink}<style>${style}</style><style id="article-render-theme">${css}</style><script>${baseScript}</script>${source}</html>`;
     const content = new DOMParser().parseFromString(source, 'text/html');
     content.documentElement.lang = document.documentElement.lang;
     content.documentElement.dataset.theme = theme;
@@ -280,7 +280,9 @@ if (figures.length > 0) {
     const themeStyle = content.createElement('style');
     themeStyle.id = 'article-render-theme';
     themeStyle.textContent = css;
-    const injected: HTMLElement[] = [base, themeStyle];
+    const script = content.createElement('script');
+    script.textContent = baseScript;
+    const injected: HTMLElement[] = [base, themeStyle, script];
     if (katexHref) {
       const link = content.createElement('link');
       link.rel = 'stylesheet';
@@ -328,6 +330,8 @@ if (figures.length > 0) {
     new ResizeObserver(scheduleHeight).observe(doc.body);
     win.addEventListener('resize', scheduleHeight);
     void doc.fonts.ready.then(scheduleHeight);
+
+    arrivals.observe(frame);
 
     let ringed: Element | undefined;
     doc.addEventListener('focusin', ({ target }) => {
@@ -465,6 +469,9 @@ if (figures.length > 0) {
   }
   window.addEventListener('beforeprint', () => {
     for (const figure of [...pending]) mount(figure);
-    for (const frame of mounted) syncTheme(frame);
+    for (const frame of mounted) {
+      syncTheme(frame);
+      announce(frame, true);
+    }
   });
 }

@@ -1,14 +1,8 @@
 ---
 import 'katex/dist/katex.min.css';
 import { Image } from 'astro:assets';
-import Icon from './Icon.astro';
 import { formatDate, shortDate } from '../lib/posts';
-import {
-  momentExcerptHtml,
-  momentMedia,
-  momentWeekday,
-  type Moment,
-} from '../lib/life';
+import { momentExcerptHtml, momentMedia, type Moment } from '../lib/life';
 
 interface Props {
   moment: Moment;
@@ -16,10 +10,7 @@ interface Props {
 }
 const { moment, eager = false } = Astro.props;
 const { date, location, draft } = moment.data;
-const { images, photos, videos } = momentMedia(moment);
-const media = [photos && `${photos} 张照片`, videos && `${videos} 段视频`]
-  .filter(Boolean)
-  .join('，');
+const { images } = momentMedia(moment);
 ---
 
 <a
@@ -30,7 +21,6 @@ const media = [photos && `${photos} 张照片`, videos && `${videos} 段视频`]
 >
   <p class="entry-date">
     <time datetime={date.toISOString()}>{shortDate(date)}</time>
-    <span>{momentWeekday(moment)}</span>
     {location && <span>{location}</span>}
     {draft && <span class="draft-badge">草稿</span>}
   </p>
@@ -55,15 +45,9 @@ const media = [photos && `${photos} 张照片`, videos && `${videos} 段视频`]
       )
     }
     <p
-      class="moment-preview-excerpt inline-markdown"
+      class="moment-preview-excerpt entry-text inline-markdown"
       set:html={momentExcerptHtml(moment, 140)}
     />
-    <p class="moment-preview-footer">
-      {media && <span>{media}</span>}
-      <span class="moment-preview-read action-link is-primary">
-        查看记录 <Icon name="arrow" size={14} />
-      </span>
-    </p>
   </div>
 </a>
 
@@ -75,10 +59,6 @@ const media = [photos && `${photos} 张照片`, videos && `${videos} 段视频`]
   }
   .moment-preview.is-note {
     align-items: baseline;
-  }
-  .entry-date time {
-    color: var(--text);
-    transition: color var(--dur-fast) ease;
   }
   .draft-badge {
     margin-top: 6px;
@@ -100,7 +80,12 @@ const media = [photos && `${photos} 张照片`, videos && `${videos} 段视频`]
     object-fit: cover;
     border-radius: var(--radius-xs);
     background: var(--surface);
-    transition: transform var(--dur-spring) var(--ease-spring);
+    object-view-box: inset(0);
+    transition: object-view-box 700ms var(--ease-out);
+  }
+  /* The pictures lean in a little inside their frames. */
+  .moment-preview:hover .moment-preview-prints :global(img) {
+    object-view-box: inset(2.5%);
   }
   .moment-preview-prints :global(img:first-child) {
     border-top-left-radius: var(--radius-md);
@@ -116,35 +101,6 @@ const media = [photos && `${photos} 张照片`, videos && `${videos} 段视频`]
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 3;
     line-height: var(--leading-body);
-  }
-  .moment-preview-footer {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0 20px;
-    margin-top: 6px;
-    color: var(--muted);
-    font-size: var(--text-sm);
-    line-height: var(--leading-ui);
-  }
-  .moment-preview-read {
-    min-height: 32px;
-  }
-  .moment-preview:hover .entry-date time {
-    color: var(--accent-ink);
-  }
-  /* Loose prints, nudged by the pointer. */
-  .moment-preview:hover .moment-preview-prints :global(img:nth-child(1)) {
-    transform: translate(-3px, -3px) rotate(-1.6deg);
-  }
-  .moment-preview:hover .moment-preview-prints :global(img:nth-child(2)) {
-    transform: translateY(-7px) rotate(0.5deg);
-  }
-  .moment-preview:hover .moment-preview-prints :global(img:nth-child(3)) {
-    transform: translate(3px, -2px) rotate(1.8deg);
-  }
-  .moment-preview:hover .moment-preview-read :global(svg) {
-    transform: translateX(3px);
   }
   .moment-preview:focus-visible {
     outline-offset: 6px;

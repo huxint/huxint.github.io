@@ -1,12 +1,12 @@
 ---
 title: "select、poll、epoll：一个线程怎么等多个连接"
-description: "单线程要同时应付几千条连接，就不能卡在任何一条上。看看 select、poll 和 epoll 怎么把等待交给内核，以及各自每轮要多干多少活。"
+description: "一个线程要同时应付几千条连接，就不能卡在任何一条上。select、poll 和 epoll 都把等待交给内核，差别在每轮要多干多少活。"
 pubDate: 2026-11-02
-updatedDate: 2026-11-11
+updatedDate: 2026-12-26
 tags: ["操作系统", "计算机网络", "计算机基础"]
 ---
 
-假设写一个简单的聊天服务器，为了省去多线程同步，先只开一个线程循环读取每条连接：
+写一个简单的聊天服务器，为了省去多线程同步，先只开一个线程循环读取每条连接：
 
 ```c
 char buf[4096];
@@ -21,11 +21,11 @@ for (;;) {
 
 `conns` 里存的是每条连接的文件描述符（fd）。在 Linux 里，打开的文件和建立的连接对程序来说都是一个小整数，`read()` 靠它就知道该从哪条连接读。
 
-但 `read()` 默认是阻塞的，没数据时不会返回。如果 A 连上来后一直没发消息，线程就会卡在 `read(A)` 上。此时就算 B、C、D 发来消息也顾不上处理，都得干等 A 那边有动静。几千条连接里总有空闲的，单线程不能被其中任何一条拖住。
+但 `read()` 默认是阻塞的，没数据时不会返回。如果 A 连上来后一直没发消息，线程就会卡在 `read(A)` 上，B、C、D 发来消息也顾不上处理。几千条连接里总有空闲的，单线程不能被其中任何一条拖住。
 
 ## 两种直接的做法
 
-最简单的办法是每条连接开一个线程，`read()` 阻塞也只影响它自己。并发小的时候很省心，可连接涨到几千上万条就不划算了。每个线程都要独立的栈（Linux 默认按 8 MB 预留，碰过的页才真占内存），内核还得在大量线程间频繁切换，而它们绝大多数时间只是在等。单机怎么撑住一万条连接，Dan Kegel 在 1999 年写过一篇著名文章，这就是 C10K 问题。
+最简单的办法是每条连接开一个线程，`read()` 阻塞也只影响它自己。并发小的时候很省心，连接涨到几千上万条就不划算了。每个线程都要独立的栈（Linux 默认按 8 MB 预留，碰过的页才真占内存），内核还得在大量线程间频繁切换，而它们绝大多数时间只是在等。单机怎么撑住一万条连接，Dan Kegel 在 1999 年写过一篇著名的文章，这就是 C10K 问题。
 
 另一种办法是把 socket 设成非阻塞。socket 是连接在内核里的端点，fd 指的就是它：
 
@@ -33,23 +33,21 @@ for (;;) {
 fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) | O_NONBLOCK);
 ```
 
-设成非阻塞后，没数据时 `read()` 会立刻返回 -1，并把 `errno` 设为 `EAGAIN`（意思是现在没数据，稍后再试）。这样线程就能挨个轮询，有数据就处理，没数据就跳过。
+这样没数据时 `read()` 会立刻返回 -1，并把 `errno` 设为 `EAGAIN`（现在没数据，稍后再试）。线程挨个问过去，有数据就处理，没数据就跳过。
 
-这么改虽然不会卡死，但绝大多数轮询都在做无用功。每次 `read()` 都是一次系统调用，涉及用户态和内核态切换，开销远高于普通函数调用。哪怕所有连接此时都没流量，循环也会全速空转，把一个 CPU 核跑满。
+卡是不会卡了，但绝大多数 `read()` 都在做无用功。每次都是一次系统调用，要在用户态和内核态之间切换，开销远高于普通函数调用。哪怕所有连接都没流量，循环也会全速空转，把一个 CPU 核跑满。
 
 ## 把等待交给内核
 
-数据从网卡进来后，本来就是内核先收到，放进对应 socket 的接收缓冲区。哪条连接来了数据，内核本来就知道。
+数据从网卡进来后，是内核先收到，放进对应 socket 的接收缓冲区。哪条连接来了数据，内核本来就知道。
 
-所以可以把分工换一下：线程把要关注的连接交给内核，然后挂起等待，等有连接收到数据了，内核再唤醒线程并告诉它是哪几条。单个线程同时等很多条连接，这种机制叫 **I/O 多路复用**。select、poll、epoll 解决的都是同一件事，按时间先后出现，后一个主要在修补前一个的局限。
+所以可以换一下分工：线程把要关注的连接交给内核，然后睡着等，有连接收到数据了，内核再叫醒线程，告诉它是哪几条。单个线程同时等很多条连接，这种机制叫 **I/O 多路复用**。select、poll、epoll 解决的都是同一件事，按时间先后出现，后一个主要在修补前一个的局限。
 
-把这三种方式放到同一条时间线上对比。A、B、C 三条连接里，B 和 C 很早发了消息，A 拖到第 9 格才发：
+A、B、C 三条连接里，B 和 C 很早发了消息，A 拖到第 9 格才发，三种等法是这样：
 
-```render html title="时间从左往右，一格的长短是示意；真的空转比图里密得多"
+```render html title="时间从左往右，真的空转比图里密得多"
 <style>
   .wt { font-size: 13px; line-height: 1.5; font-variant-ligatures: none; }
-  .top { display: flex; justify-content: flex-end; }
-  .top button { min-height: 38px; padding: 0 16px; border: 1px solid var(--rule-strong); border-radius: 6px; background: var(--bg-raised); color: var(--text); font-size: 13px; cursor: pointer; }
   .lane { margin-top: 10px; }
   .head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 0 14px; color: var(--muted); }
   .head b { color: var(--text); font-size: 14px; font-weight: 650; }
@@ -69,10 +67,13 @@ fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) | O_NONBLOCK);
   .legend span { display: inline-flex; align-items: center; gap: 6px; }
 </style>
 <section class="wt" aria-label="同样三条消息的三种等法：阻塞着读，线程卡在 read(A) 上，B 的消息等了 7 格；非阻塞挨个试，48 次 read() 有 45 次落空；交给内核，线程睡着，消息一到就被叫醒">
-  <div class="top"><button type="button">播放</button></div>
   <div class="lane"><div class="head"><b>阻塞着读</b><span>消息最久等 <output></output> 格，白试 <output></output> 次</span></div><svg role="img" aria-label="线程卡在 read(A) 上 9 格，B 的消息等了 7 格，C 等了 4 格"></svg></div>
   <div class="lane"><div class="head"><b>非阻塞，挨个试</b><span>消息最久等 <output></output> 格，白试 <output></output> 次</span></div><svg role="img" aria-label="线程不停地试，48 次 read() 里有 45 次落空"></svg></div>
   <div class="lane"><div class="head"><b>交给内核，睡着等</b><span>消息最久等 <output></output> 格，白试 <output></output> 次</span></div><svg role="img" aria-label="线程睡着，三条消息各叫醒它一次，一到就读"></svg></div>
+  <div class="timeline" data-ms="4200" data-auto>
+    <button type="button" class="play" aria-label="播放"></button>
+    <input type="range" min="0" max="12" step="any" value="12" aria-label="时间" />
+  </div>
   <div class="legend">
     <span><svg width="12" height="12"><circle class="msg" cx="6" cy="6" r="4" /></svg>消息到了</span>
     <span><svg width="22" height="12"><line class="wait" x1="3" x2="19" y1="6" y2="6" /></svg>等着被读</span>
@@ -85,9 +86,8 @@ const T = 12, STEP = 0.25, SILENT = 9, TOP = 46, BOT = 62;
 const MSG = [{ who: 'A', at: SILENT, y: 12 }, { who: 'B', at: 2, y: 24 }, { who: 'C', at: 5, y: 36 }];
 const root = document.querySelector('.wt');
 const lanes = [...root.querySelectorAll('.lane')];
-const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const fmt = v => String(Math.round(v * 10) / 10);
-let now = T, raf = 0;
+let now = T;
 
 // 一条消息到了以后，在第几格被读走
 function readAt(kind, m) {
@@ -147,27 +147,14 @@ function draw(lane, kind) {
 }
 
 const render = () => lanes.forEach(draw);
-function play() {
-  cancelAnimationFrame(raf);
-  if (reduce) { now = T; render(); return; }
-  const t0 = performance.now();
-  const frame = t => {
-    now = Math.max(0, Math.min(T, (t - t0) / 350));   // 一格走 0.35 秒
-    render();
-    if (now < T) raf = requestAnimationFrame(frame);
-  };
-  raf = requestAnimationFrame(frame);
-}
-root.querySelector('button').addEventListener('click', play);
+const range = root.querySelector('input');
+range.addEventListener('input', () => { now = Number(range.value); render(); });
 new ResizeObserver(render).observe(root);
 render();
-if (!reduce) new IntersectionObserver((entries, io) => {
-  if (entries.some(e => e.isIntersecting)) { io.disconnect(); play(); }
-}, { threshold: 0.6 }).observe(root);
 </script>
 ```
 
-图里第三行就是后面三个接口要达到的效果，没数据时线程休眠不占 CPU，一醒来就有数据可处理。
+第三行就是后面三个接口要达到的效果，没数据时线程睡着不占 CPU，一醒来就有数据可处理。
 
 内核通知的是“就绪”，意思是现在去读或写不会被阻塞：
 
@@ -197,7 +184,7 @@ for (;;) {
 
 第一个参数是最大 fd 加 1，告诉内核扫描到第几位为止。后面三个 `NULL` 依次是可写位图、异常位图和超时时间，超时传 `NULL` 表示一直等。
 
-调用时，这张位图被拷进内核，由内核逐个检查置 1 的 fd。如果都没就绪，线程就挂起休眠。等有 fd 就绪，`select()` 会把结果直接写回同一张位图再返回，此时只有就绪的几位还是 1：
+调用时，这张位图被拷进内核，由内核逐个检查置 1 的 fd。如果都没就绪，线程就睡下去。等有 fd 就绪，`select()` 把结果直接写回同一张位图再返回，只有就绪的几位还是 1：
 
 ```render html title="fd_set 一共 1024 位，这里只画前 12 位"
 <style>
@@ -225,7 +212,7 @@ root.append(row('fd'), row('调用前', [3, 4, 6, 9]), cell('call', '↓ select(
 
 调用前监听的是 3、4、6、9 号，返回后就只剩就绪的 6 号了。原本要监听谁被结果盖掉了，每轮开头都得重新填。返回值也只告诉你有几个就绪，具体是哪几个还得挨个调 `FD_ISSET`。
 
-另外，`select` 还有个硬限制。glibc 里的 `fd_set` 固定 1024 位，只能放编号 0 到 1023 的 fd，这个数写死在头文件里，自己重定义 `FD_SETSIZE` 也改不了。注意限制的是**编号**而不是个数。Linux 分配 fd 总挑最小的空号，进程同时开着的文件和连接一多，新连接编号就会超过 1023，哪怕只想监听这一条也塞不进去，硬放就是越界写内存。`select` 的手册里也直接建议新程序改用 `poll` 或 `epoll`。
+`select` 还有个硬限制。glibc 里的 `fd_set` 固定 1024 位，只能放编号 0 到 1023 的 fd，自己重定义 `FD_SETSIZE` 也改不了。注意限制的是**编号**而不是个数。Linux 分配 fd 总挑最小的空号，进程同时开着的文件和连接一多，新连接的编号就会超过 1023，哪怕只想监听这一条也塞不进去，硬放就是越界写内存。`select` 的手册里也直接建议新程序改用 `poll` 或 `epoll`。
 
 ## poll：把位图换成数组
 
@@ -239,7 +226,7 @@ struct pollfd {
 };
 ```
 
-关注什么、发生了什么拆成了两个字段。内核只改 `revents`，`events` 不会被覆盖，数组填好一次就能一直复用，而且长度由程序自己定，1024 的限制也没了：
+关注什么、发生了什么拆成了两个字段。内核只改 `revents`，`events` 不会被覆盖，数组填好一次就能一直复用，长度由程序自己定，1024 的限制也没了：
 
 ```c
 struct pollfd pfds[n];
@@ -254,23 +241,23 @@ for (;;) {
 }
 ```
 
-单看接口确实顺手了不少，但每一轮内核要做的活一点没少。
+接口顺手了不少，但每一轮内核要做的活一点没少。
 
 ## 每轮都要从头扫描
 
-先看内核怎么唤醒休眠的线程。每个 socket 都带着一个等待队列，队列里的每一项相当于一个回调，记着“有事件时做什么”，最常见的是唤醒某个线程。数据到达后，内核先放进接收缓冲区，再把等待队列上的回调依次执行一遍。往队列里加一项，下面简称挂一个钩子。阻塞 `read()` 是在单个 socket 上挂好钩子再休眠，`select` 和 `poll` 则是给每个 socket 都挂一个。
+先看内核怎么叫醒睡着的线程。每个 socket 都带着一个等待队列，队列里的每一项相当于一个回调，记着“有事件时做什么”，最常见的是唤醒某个线程。数据到达后，内核先放进接收缓冲区，再把等待队列上的回调依次执行一遍。往队列里加一项，下面简称挂一个钩子。阻塞 `read()` 是在单个 socket 上挂好钩子再睡，`select` 和 `poll` 则是给每个 socket 都挂一个。
 
-线程调一次 `select()` 或 `poll()`、休眠再醒来，前后要走完这些步骤：
+线程调一次 `select()` 或 `poll()`，前后要走完这些步骤：
 
 1. 把整张位图或整个数组从用户态拷进内核。
 2. 逐个检查每个 fd 是否就绪，顺手在它的 socket 上挂一个唤醒钩子。
-3. 如果一个都没就绪，线程挂起休眠。
+3. 一个都没就绪，线程睡下去。
 4. 某条连接收到数据，上面的钩子唤醒线程。但它只管唤醒，并不记是哪条连接触发的。
 5. 线程醒来后，内核只好把所有 fd 从头再查一遍，找出是谁就绪了。
 6. 把挂上去的钩子一个个摘掉，再把结果拷回用户态。
 7. 回到用户程序，再遍历结果挑出就绪的 fd。
 
-哪怕有一万条连接、这一轮只有一条来了数据，也要把一万个 fd 前前后后扫上五遍，下一轮还得从第 1 步重来。连接越多每一轮越慢，可大多数连接此时什么也没发。
+哪怕有一万条连接、这一轮只有一条来了数据，也要把一万个 fd 前前后后扫上五遍，下一轮还得从第 1 步重来。
 
 ## epoll：登记一次，只取就绪事件
 
@@ -297,7 +284,7 @@ for (;;) {
 }
 ```
 
-`struct epoll_event` 有两个成员：`events` 是关心的事件，`data` 留给程序自己用，登记时填什么，事件回来时就原样带回什么。上面直接存了 fd，真实服务器更常放一个指向连接对象的指针，拿到事件就能定位连接状态。注意 `data` 是个 union，fd 和指针只能二选一。
+`struct epoll_event` 有两个成员：`events` 是关心的事件，`data` 留给程序自己用，登记时填什么，事件回来时就原样带回什么。上面直接存了 fd，真实服务器更常放一个指向连接对象的指针。注意 `data` 是个 union，fd 和指针只能二选一。
 
 监听名单保存在内核的 epoll 实例里（底层是一棵红黑树，增删查都快），之后每轮不用再传。
 
@@ -308,9 +295,7 @@ for (;;) {
 ```render html
 <style>
   .ep { font-size: 13px; line-height: 1.5; font-variant-ligatures: none; }
-  .ctl { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
-  .ctl button { min-height: 38px; padding: 0 16px; border: 1px solid var(--rule-strong); border-radius: 6px; background: var(--bg-raised); color: var(--text); font-size: 13px; cursor: pointer; }
-  .say { flex: 1 1 12em; font-weight: 600; }
+  .say { margin: 0; font-weight: 600; }
   .edge { display: flex; align-items: center; gap: 8px; margin: 12px 0 2px; color: var(--faint); font-size: 12px; }
   .edge::before, .edge::after { content: ""; flex: 1; border-top: 1px dashed var(--rule-strong); }
   .line { display: grid; grid-template-columns: 4.6em minmax(0, 1fr); gap: 8px; align-items: center; margin-top: 6px; padding: 0 8px; }
@@ -332,11 +317,7 @@ for (;;) {
   .pill.on { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-ink); font-weight: 600; }
 </style>
 <section class="ep" aria-label="epoll 的一轮：8 条连接都在监听名单里，各自的 socket 上挂着钩子。9 号和 6 号来了数据，它们的钩子把它们记进就绪列表，epoll_wait() 只把这两项拷给程序，另外 6 条没人碰">
-  <div class="ctl">
-    <button type="button" class="play">播放</button>
-    <button type="button" class="next">下一步</button>
-    <span class="say" aria-live="polite"></span>
-  </div>
+  <p class="say" aria-live="polite"></p>
   <div class="edge">程序</div>
   <div class="line"><span class="name">线程</span><span class="pill"></span></div>
   <div class="line"><span class="name"><code>ready[]</code></span><span class="list out"></span></div>
@@ -349,6 +330,10 @@ for (;;) {
   <div class="line"><span class="name">钩子</span><span class="cols hook"></span></div>
   <div class="line"><span class="name">socket</span><span class="cols sock"></span></div>
   <div class="line"><span class="name">网卡</span><span class="cols nic"></span></div>
+  <div class="timeline" data-ms="5500" data-auto>
+    <button type="button" class="play" aria-label="播放"></button>
+    <input type="range" min="0" max="5" step="1" value="5" aria-label="到了第几步" />
+  </div>
 </section>
 <script>
 const FDS = [5, 6, 7, 8, 9, 10, 11, 12];
@@ -364,13 +349,12 @@ const STEPS = [
 const LAST = STEPS.length - 1;
 const root = document.querySelector('.ep');
 const say = root.querySelector('.say'), pill = root.querySelector('.pill');
-const playBtn = root.querySelector('.play'), nextBtn = root.querySelector('.next');
 const outBox = root.querySelector('.out'), rdyBox = root.querySelector('.rdy');
 const el = (tag, className, text = '') => Object.assign(document.createElement(tag), { className, textContent: text });
 const cells = name => FDS.map(() => root.querySelector('.' + name).appendChild(el('i', '')));
 const ent = cells('ent'), hook = cells('hook'), sock = cells('sock'), nic = cells('nic');
 const fill = (box, fds) => box.replaceChildren(...(fds.length ? fds.map(fd => el('i', '', fd)) : [el('span', 'none', '空')]));
-let at = LAST, timer = 0;
+let at = LAST;
 
 function paint() {
   const s = STEPS[at];
@@ -388,48 +372,20 @@ function paint() {
   pill.textContent = s.done ? 'epoll_wait() 返回 2' : s.woke ? '被叫醒' : '睡在 epoll_wait() 里';
   pill.className = s.woke ? 'pill on' : 'pill';
   say.textContent = s.say;
-  nextBtn.textContent = at === LAST ? '从头' : '下一步';
 }
-function stop() {
-  clearInterval(timer);
-  timer = 0;
-}
-function play() {
-  stop();
-  at = 0;
-  paint();
-  timer = setInterval(() => {
-    at += 1;
-    paint();
-    if (at === LAST) stop();
-  }, 1100);
-}
-playBtn.addEventListener('click', play);
-nextBtn.addEventListener('click', () => {
-  stop();
-  at = at === LAST ? 0 : at + 1;
-  paint();
-});
+const range = root.querySelector('input');
+range.addEventListener('input', () => { at = Number(range.value); paint(); });
 paint();
-if (!matchMedia('(prefers-reduced-motion: reduce)').matches) new IntersectionObserver((entries, io) => {
-  if (entries.some(e => e.isIntersecting)) { io.disconnect(); play(); }
-}, { threshold: 0.6 }).observe(root);
 </script>
 ```
 
 `epoll_ctl()` 只维护监听名单，`epoll_wait()` 只看就绪列表，两头靠钩子连着。其余 6 条没收到数据的连接，这一轮从头到尾都没被碰过。
 
-把一轮里访问过的 fd 次数统计出来，和 `select`/`poll` 放一块对比。一共 32 条连接，线程休眠期间有连接来了数据：
+一共 32 条连接，数一数每一轮碰过多少次 fd：
 
-```render html title="实心的一格：碰了一次这个 fd。高出来的：来了数据的连接"
+```render html title="每个实心格是碰了一次这个 fd，高出来的是来了数据的连接"
 <style>
   .ps { font-size: 13px; line-height: 1.5; font-variant-ligatures: none; }
-  .pick { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-  .pick > span { margin-right: 4px; color: var(--muted); }
-  .pick button { min-height: 38px; padding: 0 14px; border: 1px solid var(--rule-strong); border-radius: 6px; background: var(--bg-raised); color: var(--text); font-size: 13px; cursor: pointer; }
-  .pick button[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-ink); font-weight: 600; }
-  .bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
-  .go { min-height: 38px; padding: 0 16px; border: 1px solid var(--rule-strong); border-radius: 6px; background: var(--bg-raised); color: var(--text); font-size: 13px; cursor: pointer; }
   .panes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 26px 36px; align-items: start; margin-top: 18px; }
   @media (max-width: 560px) { .panes { grid-template-columns: minmax(0, 1fr); } }
   .head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin-bottom: 4px; color: var(--muted); }
@@ -447,22 +403,23 @@ if (!matchMedia('(prefers-reduced-motion: reduce)').matches) new IntersectionObs
   .strip i.d { align-self: center; height: 7px; border-color: var(--accent); border-radius: 50%; background: var(--accent); }
 </style>
 <section class="ps" aria-label="一轮里碰过多少次 fd：select 和 poll 把全部连接过五遍；epoll 登记之后，每轮只碰来了数据的那几条">
-  <div class="bar">
-    <div class="pick" role="group" aria-label="来了数据的连接数">
-      <span>来数据：</span>
-      <button type="button" data-k="1">1 条</button>
-      <button type="button" data-k="4">4 条</button>
-      <button type="button" data-k="32">全部 32 条</button>
-    </div>
-    <button type="button" class="go">播放</button>
+  <div class="seg" role="group" aria-label="来了数据的连接数">
+    <span>来了数据的</span>
+    <button type="button" data-k="1">1 条</button>
+    <button type="button" data-k="4">4 条</button>
+    <button type="button" data-k="32">全部 32 条</button>
   </div>
   <div class="panes">
     <div class="pane" data-plan="scan"><div class="head"><b>select / poll</b><span>每轮碰 fd <output></output> 次</span></div></div>
     <div class="pane" data-plan="epoll"><div class="head"><b>epoll</b><span>每轮碰 fd <output></output> 次</span></div></div>
   </div>
+  <div class="timeline" data-ms="4300" data-auto>
+    <button type="button" class="play" aria-label="播放"></button>
+    <input type="range" min="0" max="172" step="any" value="172" aria-label="这一轮走到哪了" />
+  </div>
 </section>
 <script>
-const N = 32, ORDER = [21, 5, 13, 28], TICK = 25, NAP = 12;
+const N = 32, ORDER = [21, 5, 13, 28], NAP = 12;
 for (let i = 0; i < N; i++) if (!ORDER.includes(i)) ORDER.push(i);
 // 一行是把 fd 过一遍，从上到下是先后。all：整行挨个碰；hit：只碰来了数据的；nap：线程睡着，中途数据到了；once：建连接时做过一次，不算在每一轮里
 const PLAN = {
@@ -480,9 +437,8 @@ const panes = [...root.querySelectorAll('.pane')].map(pane => {
   });
   return { rows, out: pane.querySelector('output') };
 });
-const buttons = root.querySelectorAll('.pick button');
-const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
-let k = 1, clock = Infinity, raf = 0;   // clock：这一轮走到第几步，一步碰一个 fd；Infinity 是走完了
+const buttons = root.querySelectorAll('.seg button');
+let k = 1, clock = Infinity;   // clock：这一轮走到第几步，一步碰一个 fd；Infinity 是走完了
 
 function paint() {
   const ready = new Set(ORDER.slice(0, k));
@@ -510,39 +466,21 @@ function paint() {
   buttons.forEach(b => b.setAttribute('aria-pressed', String(Number(b.dataset.k) === k)));
 }
 
-function play() {
-  cancelAnimationFrame(raf);
-  if (reduce) { clock = Infinity; paint(); return; }
-  const t0 = performance.now();
-  const frame = t => {
-    clock = (t - t0) / TICK;
-    if (clock >= 5 * N + NAP) clock = Infinity;
-    paint();
-    if (clock !== Infinity) raf = requestAnimationFrame(frame);
-  };
-  clock = 0;
-  paint();
-  raf = requestAnimationFrame(frame);
-}
 buttons.forEach(b => b.addEventListener('click', () => {
-  cancelAnimationFrame(raf);
   k = Number(b.dataset.k);
-  clock = Infinity;
   paint();
 }));
-root.querySelector('.go').addEventListener('click', play);
+const range = root.querySelector('input');
+range.addEventListener('input', () => { clock = range.value === range.max ? Infinity : Number(range.value); paint(); });
 paint();
-if (!reduce) new IntersectionObserver((entries, io) => {
-  if (entries.some(e => e.isIntersecting)) { io.disconnect(); play(); }
-}, { threshold: 0.6 }).observe(root);
 </script>
 ```
 
-左边不管活跃几条，每轮都是五整行，换成一万条连接就是每行一万格。右边登记只在建连时做一次，之后每轮来几条碰几条。但点一下“全部 32 条”，右边也排满了一行：当所有连接同时都很忙时，`epoll` 省下的只是那几遍重复，量级上和 `poll` 差不多。
+`select` 和 `poll` 不管活跃几条，每轮都是五整行，换成一万条连接就是每行一万格。`epoll` 的登记只在建连时做一次，之后每轮来几条碰几条。32 条全都来了数据时，它也会排满一行，省下的只是那几遍重复，量级上和 `poll` 差不多。
 
 `epoll_wait()` 一次最多返回 `maxevents` 个事件（前面设的是 64）。如果就绪的更多，剩下的会留在列表里，下一次调用再取。
 
-顺便澄清一个常见误区，网上常说 `epoll` 快是因为用了 `mmap` 和内核共享内存、省了拷贝。并没有这回事，就绪事件照样要从内核拷到用户态，只是每次只拷就绪的那几个。
+网上常说 `epoll` 快是因为用了 `mmap` 和内核共享内存、省了拷贝。并没有这回事，就绪事件照样要从内核拷到用户态，只是每次只拷就绪的那几个。
 
 ## 放在一起比一比
 
@@ -556,25 +494,19 @@ if (!reduce) new IntersectionObserver((entries, io) => {
 
 这里的“没有固定上限”仍受限于进程能打开的 fd 数（`ulimit -n`）和内存大小。
 
-`epoll` 赢在连接总数多、同一时刻只有少数活跃的场合，维持大量长连接的服务器正是如此。如果每条连接都在持续收发，优势就会像上图那样缩小。要是只盯三五个 fd，三者速度几乎没差别，`poll` 不用建实例也不用调 `epoll_ctl()`，写起来反而省事。
+`epoll` 赢在连接总数多、同一时刻只有少数活跃的场合，维持大量长连接的服务器正是如此。每条连接都在持续收发，优势就会缩小。要是只盯三五个 fd，三者速度几乎没差别，`poll` 不用建实例也不用调 `epoll_ctl()`，写起来反而省事。
 
-还有两个限制要注意。一是普通磁盘文件不能交给 epoll，`epoll_ctl()` 会返回 `EPERM`，因为在内核看来普通文件随时可读可写，等它没有意义。二是平台相关性，`epoll` 只有 Linux 有，macOS 和 BSD 上对应的是 `kqueue`，Windows 上则是思路不同的 IOCP，最后一节会提到。
+还有两个限制。一是普通磁盘文件不能交给 epoll，`epoll_ctl()` 会返回 `EPERM`，因为在内核看来普通文件随时可读可写，等它没有意义。二是平台，`epoll` 只有 Linux 有，macOS 和 BSD 上对应的是 `kqueue`，Windows 上则是思路不同的 IOCP，最后一节会提到。
 
 ## LT 和 ET：水平触发与边缘触发
 
 `epoll` 有两种通知模式。默认是 **LT（水平触发）**，只要 fd 还处于就绪状态，每次 `epoll_wait()` 都会继续报告它。登记时加上 `EPOLLET` 就换成 **ET（边缘触发）**，只在状态有新变化时报告一次，比如又到了一批新数据。
 
-差别会在数据没一次性读完时显出来。对端发来 100 字节，程序收到通知只读了 40 字节，缓冲区里还剩 60。再调 `epoll_wait()`，LT 还会接着报这个 fd，ET 则不会，剩下的 60 字节算不上新变化。
-
-把接收缓冲区里的字节数沿时间画出来。对端先后发来两批 100 字节，程序每收到通知只读 40 字节：
+差别在数据没一次读完时才显出来。对端先后发来两批 100 字节，程序每收到通知只读 40 字节：
 
 ```render html title="接收缓冲区里的字节数，时间从左往右"
 <style>
   .tg { font-size: 13px; line-height: 1.5; font-variant-ligatures: none; }
-  .pick { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-  .pick > span { margin-right: 4px; color: var(--muted); }
-  .pick button { min-height: 38px; padding: 0 14px; border: 1px solid var(--rule-strong); border-radius: 6px; background: var(--bg-raised); color: var(--text); font-size: 13px; cursor: pointer; }
-  .pick button[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-ink); font-weight: 600; }
   .lane { margin-top: 22px; }
   .head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 0 12px; color: var(--muted); }
   .head b { color: var(--text); font-size: 14px; font-weight: 650; }
@@ -594,8 +526,8 @@ if (!reduce) new IntersectionObserver((entries, io) => {
   .legend b { color: var(--text); font: 600 11.5px var(--font-mono); }
 </style>
 <section class="tg" aria-label="同样的数据到达，LT 和 ET 各通知几次、缓冲区里剩多少">
-  <div class="pick" role="group" aria-label="每次收到通知读多少">
-    <span>每次收到通知：</span>
+  <div class="seg" role="group" aria-label="每次收到通知读多少">
+    <span>每次通知后</span>
     <button type="button" data-chunk="40">读 40 字节</button>
     <button type="button" data-chunk="Infinity">读到 EAGAIN</button>
   </div>
@@ -612,7 +544,7 @@ const T = 9, ARRIVE = { 0: 100, 5: 100 }, MAX = 160;
 const TOP = 34, PLOT = 72, BASE = TOP + PLOT, LANE = BASE + 10, HEIGHT = LANE + 18;
 const root = document.querySelector('.tg');
 const lanes = [...root.querySelectorAll('.lane')];
-const buttons = root.querySelectorAll('.pick button');
+const buttons = root.querySelectorAll('.seg button');
 let chunk = 40;
 
 // 每一格是一段时间。这一格开头被通知了，读的那一下落在下一格开头。
@@ -688,11 +620,11 @@ render();
 </script>
 ```
 
-这两个名字是从电路里借来的，对照图很好理解。LT 看的是折线的高度，只要非零就报；ET 看的是往上跳变的那一下，跳一次报一次。
+这两个名字是从电路里借来的。LT 看的是折线的高度，只要非零就报；ET 看的是往上跳变的那一下，跳一次报一次。
 
-看 ET 那一行，60 字节底下压着一段“睡”，数据明明留在缓冲区里，线程却挂在 `epoll_wait()` 里不动了。图里后来能接着读，是因为对端又发了第二批 100 字节才触发通知。可如果对端发完请求就在等回复、不会再发数据，那一下跳变永远不会来，结果就是程序等通知、对端等回复，两边干等。图的右半段就是这样，第二批之后没再收到新数据，120 字节一直压到最后。ET 下最容易踩的坑就是这个。
+ET 那一行，60 字节底下压着一段“睡”，数据明明留在缓冲区里，线程却停在 `epoll_wait()` 里不动。后来能接着读，是因为对端又发了第二批 100 字节。如果对端发完请求就在等回复，那一下跳变永远不会来，程序等通知，对端等回复，两边干等。图的右半段就是这样，120 字节一直压到最后。ET 下最容易踩的坑就是这个。
 
-把按钮切到“读到 EAGAIN”，两行就一致了。用 ET 时，每次收到通知都得循环读到读空为止：
+每次都读到 `EAGAIN`，两行就一致了。所以用 ET 时，每次收到通知都得循环读到读空为止：
 
 ```c
 for (;;) {
@@ -717,13 +649,13 @@ ET 必须配非阻塞 socket，原因就在这个循环里。最后一次 `read(
 
 既然容易出错，为什么还要用 ET？它的好处在“暂时不处理”的场景才明显，最典型的是可写事件 `EPOLLOUT`。发送缓冲区几乎总有空位，LT 下只要挂着 `EPOLLOUT`，每次 `epoll_wait()` 都立刻返回，线程就会空转。所以 LT 通常要等发不出数据时才登记，发完马上去掉，一来一回都是 `epoll_ctl()` 系统调用。ET 只在刚登记和缓冲区从满变成可写时通知一次，`EPOLLOUT` 可以一直留着。
 
-代价是每次都得读干净，而且还有个不太起眼的问题：如果某条连接数据源源不断，“读到 `EAGAIN`”的循环可能一直退不出来，别的连接都得等它。严谨的服务器会给单次读取设个上限，到了就先处理别的连接，把这条记进自己的待办队列回头再读。
+代价是每次都得读干净。如果某条连接数据源源不断，“读到 `EAGAIN`”的循环可能一直退不出来，别的连接都得等它。严谨的服务器会给单次读取设个上限，到了就先处理别的连接，把这条记进自己的待办队列回头再读。
 
 实际项目里，Nginx 的网络连接用 ET，Redis 和 libuv（Node.js 底层）用的是默认 LT。刚开始写事件循环先用 LT 更稳妥，漏读一次顶多晚一轮处理。
 
 ## 拼成一个最小的 echo 服务器
 
-把前面这些拼起来，就是一个最小的 echo 服务器，收到什么原样发回去。下面用的是默认的 LT：
+把前面这些拼起来，就是一个最小的 echo 服务器，收到什么原样发回去，用的是默认的 LT：
 
 ```c
 int lfd = socket(AF_INET, SOCK_STREAM | SOCK_NONBLOCK, 0);
@@ -760,15 +692,15 @@ for (;;) {
 
 `EPOLLERR` 和 `EPOLLHUP` 不用登记也会上报。上面没单独判断它们，因为出错或断连时 `read()` 会返回 -1 或 0，一样走到 `close()`。`close()` 之后，这条连接在 epoll 里的登记会自动移除，前提是没有别的 fd 指向同一个 socket（比如 `dup()` 出来的，或 `fork()` 后子进程手里的那份）。
 
-代码里偷懒的地方是 `write()`。对方收得慢、发送缓冲区满了，`write()` 可能只写进一部分或直接返回 `EAGAIN`。真实服务器得把没写完的存起来，登记 `EPOLLOUT` 等可写再接着发，发完立刻去掉 `EPOLLOUT`，免得 LT 下线程空转。
+代码里偷懒的地方是 `write()`。对方收得慢、发送缓冲区满了，`write()` 可能只写进一部分或直接返回 `EAGAIN`。真实服务器得把没写完的存起来，登记 `EPOLLOUT` 等可写再接着发，发完立刻去掉。
 
 `epoll_wait()` 最后一个参数是毫秒级超时，-1 表示一直等。事件循环里的定时器通常就靠它实现：每轮算出离最近定时器还有多久，拿这个数当超时，到点醒来把定时器跑掉。Redis 和 libuv 都是这么做的。
 
-Redis、Nginx、Node.js 的核心都是这个循环：调用 `epoll_wait()` 等事件，醒来分发处理，处理完继续等。这种模式叫 **Reactor**，一个循环统一等事件，再分给对应处理函数。Go 写起来虽然像一条连接一个 goroutine 阻塞读写，底层运行时一样在用 `epoll` 替你等。
+Redis、Nginx、Node.js 的核心都是这个循环：等事件，醒来分发处理，处理完继续等。这种模式叫 **Reactor**。Go 写起来虽然像一条连接一个 goroutine 阻塞读写，底层运行时一样在用 `epoll` 替你等。
 
 ## 利用多核 CPU
 
-单个事件循环跑在一个线程里，最多用上一个 CPU 核。要发挥多核，常见做法是开多个线程或进程，各自跑一个事件循环、各管一批连接。Nginx 就是这样，每个 worker 进程有自己的 epoll 实例。
+单个事件循环跑在一个线程里，最多用上一个 CPU 核。要用上多核，常见做法是开多个线程或进程，各自跑一个事件循环、各管一批连接。Nginx 就是这样，每个 worker 进程有自己的 epoll 实例。
 
 多个 worker 都要接新连接时，最直接的办法是共用一个监听 socket 并各自登记进 epoll。这会碰上**惊群**：来一个新连接，所有 worker 都被唤醒，`accept4()` 却只有一个抢得到，其余全白醒一趟。这也是监听 socket 必须设非阻塞的原因之一，没抢到的 worker 拿到 `EAGAIN`，不会卡在 `accept4()` 里。
 

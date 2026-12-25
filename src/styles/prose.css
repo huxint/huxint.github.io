@@ -476,9 +476,6 @@
 .prose td > p {
   margin: 0;
 }
-.prose tbody tr:hover {
-  background: color-mix(in srgb, var(--surface) 35%, transparent);
-}
 
 /* Equations use their natural baseline, with no panel or added decoration. */
 .prose .katex {
@@ -626,11 +623,6 @@
   margin-block: -6px;
   border: 0;
   background: transparent;
-}
-.prose .render-block.is-rendering .render-canvas:empty::before {
-  content: '正在绘制图示…';
-  color: var(--muted);
-  font-size: var(--text-sm);
 }
 .prose .render-block.is-rendered iframe {
   animation: figure-in 520ms var(--ease-out);

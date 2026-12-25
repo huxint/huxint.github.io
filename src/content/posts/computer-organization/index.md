@@ -1,12 +1,12 @@
 ---
 title: "CPU 是怎么执行一行代码的"
-description: "`*a + *b` 编译后只剩 5 个字节。从晶体管开关一步步往上搭，看看 CPU 怎么执行这 5 个字节，以及它为什么经常卡在等内存上。"
+description: "`*a + *b` 编译后只剩 5 个字节。从一枚开关搭起，看 CPU 怎么执行它们，又为什么总在等内存。"
 pubDate: 2026-10-31
-updatedDate: 2026-11-11
+updatedDate: 2026-12-26
 tags: ["计算机组成原理", "计算机基础"]
 ---
 
-先写一个只做加法的简单函数：
+先写一个只做加法的函数：
 
 ```c title="add.c"
 int add(int *a, int *b) {
@@ -25,11 +25,11 @@ $ gcc -O2 -c add.c && objdump -d add.o
    4:	c3                   	ret
 ```
 
-整个函数编译完只有三条指令。寄存器是 CPU 内部用来暂存数据的单元，指令要算的数和算出的结果都放在里面。按 Linux 的调用约定，函数前两个参数放在 `rdi` 和 `rsi` 里，返回值放在 `eax` 里，所以进来时 `rdi` 是 `a`，`rsi` 是 `b`。`(%rsi)` 带括号表示把 `rsi` 里的值当成内存地址去取值，也就是 `*b`。
+整个函数只有三条指令。寄存器是 CPU 内部暂存数据的单元，指令要算的数和算出的结果都放在里面。按 Linux 的调用约定，前两个参数放在 `rdi` 和 `rsi` 里，返回值放在 `eax` 里，所以进来时 `rdi` 是 `a`，`rsi` 是 `b`。`(%rsi)` 带括号，表示把 `rsi` 里的值当成内存地址去取值，也就是 `*b`。
 
-合起来读，就是先把 `*b` 读进 `eax`，再把 `*a` 加进去，最后返回。加法先读哪个都一样，编译器这里挑了 `*b`。
+合起来读，就是把 `*b` 读进 `eax`，再把 `*a` 加进去，然后返回。
 
-右侧助记符是给人看的，中间那一列才是 CPU 真正拿到的机器码，一共 5 个字节：`8b 06 03 07 c3`。源码里的变量名、类型和加号，到这里都已经消失了。
+右侧助记符是给人看的，中间那一列才是 CPU 真正拿到的机器码，一共 5 个字节：`8b 06 03 07 c3`。变量名、类型和加号，到这里都已经没有了。
 
 再写个 `main` 调用它，用 gdb 停在 `add` 的第一条指令处单步往下走：
 
@@ -60,39 +60,28 @@ $1 = 37
 $2 = 64
 ```
 
-`x/5xb $rip` 打印出了接下来要执行的 5 个字节，跟反汇编里看到的一模一样，`stepi` 每次只前进一条指令。走完两步，`eax` 先变成 37，再变成 64。
+`x/5xb $rip` 打印出了接下来要执行的 5 个字节，跟反汇编里看到的一样，`stepi` 每次前进一条指令。走完两步，`eax` 先变成 37，再变成 64。
 
-这篇笔记顺着这两步往下拆，看看这 5 个字节怎么变成电信号、电路又怎么把 27 和 37 加成 64 并存下来。
-
-和[《互联网是怎么连起来的》](/posts/computer-networks/)类似，我们还是从最底层往上搭，这次搭的是一台计算机。从开关和逻辑门出发，一路搭出加法器、寄存器、时钟和内存，最后拼出一个能跑通这 5 个字节的 CPU，再顺便看看它为什么跑得快，以及平时究竟卡在哪。
+这篇笔记往下拆这两步：这 5 个字节怎么变成电信号，电路又怎么把 27 和 37 加成 64 并存下来。从开关和逻辑门开始，依次搭出加法器、寄存器、时钟和内存，拼成一个能跑这 5 个字节的 CPU，再看它为什么跑得快，平时又卡在哪。
 
 ## 一枚开关
 
-CPU 里的每一位在物理上都是一根导线上的电压，高电平代表 1，低电平代表 0。
+CPU 里的每一位都是一根导线上的电压，高电平代表 1，低电平代表 0。
 
-只分两档是因为电压难免抖动，噪声、温度变化和旁边导线的串扰都会让它偏移。只有高低两档时，两者隔得够远，偏一点也能认出来；要是硬分成十档来表示 0 到 9，每档的余量就很窄，稍微波动一下就会读错。
+只分两档，是因为噪声、温度变化和旁边导线的串扰都会让电压抖动。两档隔得够远，偏一点也认得出来；硬分成十档来表示 0 到 9，每档的余量就很窄，稍微波动一下就会读错。
 
-晶体管是用电压控制通断的开关。它有三个引脚，中间的叫栅极，栅极上的电压决定另外两个引脚之间是否导通。苹果的 A17 Pro 芯片上就集成了 190 亿个晶体管。
+晶体管是用电压控制通断的开关。它有三个引脚，中间的叫栅极，栅极上的电压决定另外两个引脚之间是否导通。苹果的 A17 Pro 芯片上有 190 亿个晶体管。
 
-1937 年，香农在硕士论文里证明，把开关串联起来对应“与”（两个都通才通），并联起来对应“或”（有一个通就通）。逻辑运算从此就可以交给电路来做了。
+1937 年，香农在硕士论文里证明，开关串联起来就是“与”（两个都通才通），并联起来就是“或”（有一个通就通）。逻辑运算从此可以交给电路来做。
 
-现代芯片普遍用 CMOS 工艺，晶体管分互补的两种，N 型在栅极为 1 时导通，P 型在栅极为 0 时导通。一个逻辑门里，P 型那一半接电源，N 型那一半接地，输出引在中间，哪一半导通输出就被拉到哪一边。
-
-点 A、B 按钮切换输入，橙色的线表示 1，蓝色的线表示 0：
+现代芯片普遍用 CMOS 工艺，晶体管分互补的两种，N 型在栅极为 1 时导通，P 型在栅极为 0 时导通。一个逻辑门里，P 型那一半接电源，N 型那一半接地，哪一半导通，输出就被拉到哪一边。橙色的线是 1，蓝色的线是 0：
 
 ```render html
 <style>
-  .cm { --blue: #356f9b; font-size: 13px; line-height: 1.5; font-variant-ligatures: none; }
-  :root[data-theme="dark"] .cm { --blue: #95bfdc; }
+  .cm { font-size: 13px; line-height: 1.5; font-variant-ligatures: none; }
   .top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 20px; }
   .keys { display: flex; gap: 8px; }
-  .key { min-width: 72px; min-height: 38px; padding: 0 14px; border: 1px solid var(--rule-strong); border-radius: 6px; background: var(--bg-raised); box-shadow: 0 2px 0 var(--rule); color: var(--text); font-size: 13px; cursor: pointer; }
-  .key:hover { border-color: var(--text); }
   .key b { margin-left: 8px; font: 600 14px var(--font-mono); }
-  .key[aria-pressed="true"] { border-color: var(--accent); color: var(--accent-ink); }
-  .seg { display: flex; gap: 0 18px; }
-  .seg button { min-height: 40px; padding: 4px 0; border: 0; border-bottom: 2px solid var(--rule); background: none; color: var(--muted); font-size: 14px; cursor: pointer; }
-  .seg button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
   .cm svg { display: block; width: 100%; height: auto; margin-top: 14px; overflow: visible; user-select: none; -webkit-user-select: none; }
   .w { fill: none; stroke: var(--rule-strong); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 3 5; transition: stroke .2s; }
   .w.v1 { stroke: var(--accent); stroke-width: 3; stroke-dasharray: none; }
@@ -277,13 +266,13 @@ new ResizeObserver(([entry]) => {
 </script>
 ```
 
-图里默认是与非门，A、B 都是 1。下面串联的两个 N 型全通，把输出拉到地（0），上面并联的两个 P 型都断开。只要有一个输入变成 0，下面那条串联就断了，上面至少有一个 P 型导通，把输出拉回电源（1）。切到或非门的话结构正好反过来，变成下面并联、上面串联。
+与非门里，A、B 都是 1 时，下面串联的两个 N 型全通，把输出拉到地（0），上面并联的两个 P 型都断开。只要有一个输入变成 0，下面那条串联就断了，上面至少有一个 P 型导通，把输出拉回电源（1）。或非门的结构正好反过来，下面并联，上面串联。
 
-这样设计上下两半不会同时导通，电源和地之间没有直通路径。逻辑门不翻转的时候几乎不耗电，大部分功耗都花在状态切换的那一下。
+上下两半不会同时导通，电源和地之间没有直通路径，逻辑门不翻转的时候几乎不耗电，大部分功耗都花在状态切换的那一下。
 
-CMOS 搭出来的门天然会带一次取反，因为输入为 1 时导通的是接地那一半，输出反而是 0。所以在 CMOS 里最省晶体管的是与非门和或非门，各只需要 4 个。
+CMOS 搭出来的门天然会带一次取反，因为输入为 1 时导通的是接地那一半。所以最省晶体管的是与非门和或非门，各只需要 4 个。
 
-只用与非门就能搭出其他所有逻辑门。把两个输入连在一起是非门，与非门后面串一个非门就是与门，有了与和非，或门也能组合出来。[Nand2Tetris](https://www.nand2tetris.org/) 这门课就是从一个与非门出发，一路搭出一台能玩俄罗斯方块的电脑。
+只用与非门就能搭出其他所有逻辑门。两个输入连在一起是非门，与非门后面串一个非门就是与门，有了与和非，或门也能组合出来。[Nand2Tetris](https://www.nand2tetris.org/) 这门课就是从一个与非门出发，一路搭出一台能玩俄罗斯方块的电脑。
 
 一个门的输出可以直接接到下一个门的输入上，后面所有部件都是这样一级级拼起来的。
 
@@ -298,18 +287,15 @@ CMOS 搭出来的门天然会带一次取反，因为输入为 1 时导通的是
 | 1 | 0 | 1 | 0 |
 | 1 | 1 | 0 | 1 |
 
-“和”这一列在两个输入不同时才为 1，正好是异或；“进位”这一列两个都是 1 才为 1，正好是与。用一个异或门加一个与门，就能搭出一个 1 位半加器。
+“和”在两个输入不同时才为 1，是异或；“进位”在两个都是 1 时才为 1，是与。一个异或门加一个与门，就是一个 1 位半加器。
 
-不过从第二位开始，还得把低位传上来的进位一起加上，处理三个数相加的电路叫**全加器**。它的“和”是三个输入连做两次异或，只要 1 的个数是奇数，和就是 1。进位在两种情况下产生，要么 A、B 都是 1，要么 A、B 里恰有一个 1 且低位又送来一个进位。用两个异或门、两个与门和一个或门把两种情况合并，一共 5 个门。
+从第二位开始，还得把低位传上来的进位一起加上，处理三个数相加的电路叫**全加器**。它的“和”是三个输入连做两次异或，只要 1 的个数是奇数，和就是 1。进位在两种情况下产生，要么 A、B 都是 1，要么 A、B 里恰有一个 1 且低位又送来一个进位。两个异或门、两个与门和一个或门，一共 5 个门。
 
-8 个全加器并排接起来，每一位的进位输出连到高一位，就成了一个 8 位加法器。默认演示 27 + 37，点上面的格子可以改数，点中间的方块能看内部门电路：
+8 个全加器并排接起来，每一位的进位输出连到高一位，就是一个 8 位加法器。下面算的是 27 + 37，底下放大了其中一位的内部：
 
 ```render html
 <style>
   .ad { font-size: 13px; line-height: 1.5; font-variant-ligatures: none; }
-  .seg { display: flex; gap: 0 18px; }
-  .seg button { min-height: 40px; padding: 4px 0; border: 0; border-bottom: 2px solid var(--rule); background: none; color: var(--muted); font-size: 14px; cursor: pointer; }
-  .seg button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
   .ad svg { display: block; width: 100%; height: auto; margin-top: 12px; overflow: visible; user-select: none; -webkit-user-select: none; }
   .lab { fill: var(--muted); font-size: 12px; dominant-baseline: central; }
   .cell { fill: var(--bg-raised); stroke: var(--rule-strong); stroke-width: 1.2; transition: fill .15s, stroke .15s; }
@@ -329,7 +315,7 @@ CMOS 搭出来的门天然会带一次取反，因为输入为 1 时导通的是
   .cv.on { fill: var(--accent-ink); font-weight: 700; }
   .num { fill: var(--text); font: 600 15px var(--font-mono); text-anchor: end; dominant-baseline: central; }
   .num.res { fill: var(--accent-ink); }
-  .eq { fill: var(--text); font: 600 14px var(--font-mono); dominant-baseline: central; }
+  .eq { fill: var(--text); font: 600 14px var(--font-mono); dominant-baseline: central; paint-order: stroke; stroke: var(--bg); stroke-width: 4px; stroke-linejoin: round; }
   .eq tspan.r { fill: var(--accent-ink); }
   .rule { stroke: var(--rule-strong); stroke-width: 1.2; }
   .zoom { fill: var(--accent-soft); opacity: .45; }
@@ -340,15 +326,13 @@ CMOS 搭出来的门天然会带一次取反，因为输入为 1 时导通的是
   .gt { fill: var(--muted); font-size: 10.5px; text-anchor: middle; dominant-baseline: central; pointer-events: none; }
   .io { fill: var(--text); font: 600 13px var(--font-mono); dominant-baseline: central; }
   .io.on { fill: var(--accent-ink); }
-  .io tspan { font-size: 10px; }
+  .io tspan { font-size: 11px; }
   .dot { fill: var(--rule-strong); }
   .dot.on { fill: var(--accent); }
   .top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 20px; }
   .run { display: flex; align-items: center; gap: 14px; }
   .cnt { color: var(--muted); font-size: 13px; white-space: nowrap; }
   .cnt b { display: inline-block; min-width: 1.5em; color: var(--text); font: 600 14px var(--font-mono); text-align: right; }
-  .key { min-height: 38px; padding: 0 14px; border: 1px solid var(--rule-strong); border-radius: 6px; background: var(--bg-raised); box-shadow: 0 2px 0 var(--rule); color: var(--text); font-size: 13px; cursor: pointer; }
-  .key:hover { border-color: var(--text); }
 </style>
 <section class="ad" aria-label="8 位加法器：8 个全加器排成一排，进位从右往左一位一位传">
   <div class="top">
@@ -588,52 +572,50 @@ new ResizeObserver(([entry]) => {
 </script>
 ```
 
-点“慢放进位”会从全 0 状态重新算一遍。进位从第 0 位出发，一位一位往第 6 位传递，每过一位都要穿过一个与门和一个或门，前后经过 13 级门，和才稳在 64。在信号稳定之前，导线上的数都是错的，比如把 A 的最低位点成 0，结果会先闪过 65、67、71 一直到 127，最后才落到 63。
+进位从第 0 位出发，一位一位往第 6 位传，每过一位都要穿过一个与门和一个或门，前后经过 13 级门，和才稳在 64。在那之前，导线上的数都是错的。从 27 + 37 改成 26 + 37，结果会先闪过 65、67、71 一直到 127，最后才落到 63。
 
-这种结构叫**行波进位**，高位必须等低位算完。8 位加法器最坏要等进位传过 7 位，64 位就得传 63 位，延迟太高了。
+这种结构叫**行波进位**，高位必须等低位算完。8 位加法器最坏要等进位传过 7 位，64 位就得传 63 位，太慢了。实际 CPU 用超前进位加法器，提前并行算出每一段会不会产生进位，用更多逻辑门换更短的等待，64 位也只要穿过十来级门。
 
-实际 CPU 会改用超前进位加法器，提前并行算出每一段会不会产生进位，用更多逻辑门换来更短的等待时间，64 位也只要穿过十来级门。
-
-CPU 里专门负责运算的模块叫 ALU（算术逻辑单元），加、减、与、或、移位的电路都在里面，靠几根控制线来选这次取哪一路结果。
+CPU 里专门负责运算的模块叫 ALU（算术逻辑单元），加、减、与、或、移位的电路都在里面，靠几根控制线选取哪一路结果。
 
 ## 负数：转一圈
 
 要是 `*b` 是负数，比如 $-37$，该怎么算？
 
-最直接的思路是拿最高位当符号位，0 正 1 负。但这会导致 `0000` 和 `1000` 出现两个零，加法器算之前还得先比符号，再决定做加还是做减。
+最直接的想法是拿最高位当符号位，0 正 1 负。但这样 `0000` 和 `1000` 都是零，加法器算之前还得先比符号，再决定做加还是做减。
 
-换个做法就省事多了。4 位二进制一共 16 个状态，像汽车里程表一样首尾相接排成一圈，`0000` 往回拨一格是 `1111`，那就干脆让 `1111` 当 $-1$，`1110` 当 $-2$，一直排到 `1000` 当 $-8$。这就是**补码**。
+换个做法就省事多了。4 位二进制一共 16 个状态，像汽车里程表一样首尾相接排成一圈，`0000` 往回拨一格是 `1111`，那就让 `1111` 当 $-1$，`1110` 当 $-2$，一直排到 `1000` 当 $-8$。这就是**补码**。
 
-加法器只会顺着往前加，加过头就绕回起点。一圈 16 格，往回退 3 格和往前走 13 格停在同一格上，所以把 $-3$ 存成 13（`1101`），加法器根本不用管正负，照常加结果就对。
+加法器只会往前加，加过头就绕回起点。一圈 16 格，往回退 3 格和往前走 13 格停在同一格上，所以把 $-3$ 存成 13（`1101`），加法器不用管正负，照常加就对。
 
-推广到 $n$ 位补码，$-y$ 存成 $2^n - y$。因为 $2^n - 1$ 是全 1，全 1 减 $y$ 恰好等于把 $y$ 逐位取反，于是有：
+推广到 $n$ 位，$-y$ 存成 $2^n - y$。因为 $2^n - 1$ 是全 1，全 1 减 $y$ 恰好是把 $y$ 逐位取反，于是有：
 
 $$
 -y = 2^n - y = ({\sim}y) + 1
 $$
 
-这就是常说的“按位取反加一”。有了这个性质，减法连新电路都省了，直接转成加法来做：
+这就是常说的“按位取反加一”。减法连新电路都省了：
 
 $$
 A - B = A + ({\sim}B) + 1
 $$
 
-上面加法器的“减”就是这么实现的，先让 B 每一位过一个非门取反，再往最低位进位端塞一个 1。$27 - 37$ 会算出 `1111 0110`，按补码读正好是 $-10$。
+上面加法器的“减”就是这么实现的，先把 B 每一位取反，再往最低位的进位端塞一个 1。$27 - 37$ 会算出 `1111 0110`，按补码读正好是 $-10$。
 
-同一串比特有两种解读方式。下图里外圈按无符号读，内圈按补码读，两段弧都从 A 出发，外圈顺时针走 B 格，内圈按 B 的正负顺时针或逆时针走。默认是 `0111 + 0001`：
+同一串比特有两种读法。下图外圈按无符号读，内圈按补码读，两段弧都从 A 出发，外圈顺时针走 B 格，内圈按 B 的正负顺时针或逆时针走：
 
 ```render html
 <style>
-  .tc { --blue: #356f9b; font-size: 13px; line-height: 1.5; font-variant-ligatures: none; display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px 24px; align-items: center; }
-  :root[data-theme="dark"] .tc { --blue: #95bfdc; }
+  .tc { font-size: 13px; line-height: 1.5; font-variant-ligatures: none; display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px 24px; align-items: center; }
   @media (min-width: 560px) { .tc { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); } }
   .tc svg { display: block; width: 100%; max-width: 360px; height: auto; margin: 0 auto; overflow: visible; user-select: none; -webkit-user-select: none; }
   .pad { display: grid; grid-template-columns: 18px max-content 1fr; gap: 12px 6px; align-items: center; justify-content: start; }
   .row { display: contents; }
   .row > span { color: var(--muted); font-size: 13px; }
   .row .bitset { display: flex; gap: 6px; }
-  .row button { width: 38px; height: 40px; border: 1px solid var(--rule-strong); border-radius: 6px; background: var(--bg-raised); box-shadow: 0 2px 0 var(--rule); color: var(--faint); font: 600 16px var(--font-mono); cursor: pointer; }
-  .row button:hover { border-color: var(--text); }
+  .flags .again { margin-left: auto; }
+  .row button { width: 38px; height: 38px; border: 1px solid var(--rule-strong); border-radius: 6px; background: none; color: var(--faint); font: 16px var(--font-mono); cursor: pointer; transition: background-color .2s, border-color .2s, color .2s; }
+  .row button:hover { border-color: var(--accent); }
   .row button[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-ink); }
   .row output { margin-left: 6px; font: 600 14px var(--font-mono); white-space: nowrap; }
   .u { color: var(--blue); }
@@ -643,8 +625,6 @@ $$
   @media (max-width: 380px) { .row button { width: 34px; } .legend i { margin: 0 2px; } }
   .legend i { color: var(--faint); font-style: normal; margin: 0 4px; }
   .flags { grid-column: 1 / -1; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 4px; }
-  .again { min-height: 38px; margin-left: auto; padding: 0 14px; border: 1px solid var(--rule-strong); border-radius: 6px; background: var(--bg-raised); box-shadow: 0 2px 0 var(--rule); color: var(--text); font-size: 13px; cursor: pointer; }
-  .again:hover { border-color: var(--text); }
   .flag { padding: 2px 10px; border: 1px solid var(--rule-strong); border-radius: 99px; color: var(--muted); font: 12.5px var(--font-mono); }
   .flag.on.cf { border-color: var(--blue); color: var(--blue); font-weight: 700; }
   .flag.on.of { border-color: var(--accent); color: var(--accent-ink); font-weight: 700; }
@@ -678,7 +658,7 @@ $$
     <div class="legend"><span class="u">无符号</span><i>·</i><span class="s">有符号</span></div>
     <div class="row" data-r="a"><span>A</span></div>
     <div class="row" data-r="b"><span>B</span></div>
-    <div class="flags"><span class="flag cf">CF 进位</span><span class="flag of">OF 溢出</span><button type="button" class="again">再走一遍</button></div>
+    <div class="flags"><span class="flag cf">CF 进位</span><span class="flag of">OF 溢出</span><button type="button" class="key again">再走一遍</button></div>
   </div>
 </section>
 <script>
@@ -793,17 +773,17 @@ draw();
 </script>
 ```
 
-$7 + 1$ 算出 `1000`。外圈无符号读是 8，没问题；内圈补码读却成了 $-8$，两个正数相加加出了负数，这就是有符号溢出。
+$7 + 1$ 算出 `1000`。外圈读是 8，没问题；内圈读却成了 $-8$，两个正数加出了负数，这就是有符号溢出。
 
-两圈的边界接缝不在一处，外圈在顶部 15 和 0 之间，内圈在底部 7 和 $-8$ 之间。把 B 改成 `1101` 时，外圈顺时针走 13 格跨过了顶部接缝，内圈逆时针走 3 格没跨过任何接缝。两段弧都停在 `0100` 上，无符号读是 4，但 $7 + 13$ 本该是 20，丢了一个 16；有符号读则是 $7 - 3 = 4$，完全正确。
+两圈的接缝不在一处，外圈在顶部 15 和 0 之间，内圈在底部 7 和 $-8$ 之间。换成 `0111 + 1101`，外圈顺时针走 13 格跨过了顶部接缝，内圈逆时针走 3 格没跨过任何接缝。两段弧都停在 `0100` 上，按无符号读，$7 + 13$ 本该是 20，丢了一个 16；按有符号读是 $7 - 3 = 4$，完全正确。
 
-CPU 并不知道你打算按哪种解读，两种越界都会记下来。跨过外圈接缝置位 CF（进位标志），跨过内圈接缝置位 OF（溢出标志），具体看哪个由了解变量类型的编译器决定。
+CPU 并不知道你打算按哪种读法，两种越界都会记下来。跨过外圈接缝置位 CF（进位标志），跨过内圈接缝置位 OF（溢出标志），看哪个由了解变量类型的编译器决定。
 
-在 C 语言里，`unsigned` 溢出按模回绕，结果是确定的；有符号 `int` 溢出则是未定义行为，编译器可以假设它不会发生。如果确实需要回绕，直接用 `unsigned`。
+在 C 语言里，`unsigned` 溢出按模回绕，结果是确定的；有符号 `int` 溢出是未定义行为，编译器可以假设它不会发生。确实需要回绕，就用 `unsigned`。
 
 ## 同样的比特，换一条指令
 
-把 `add` 里的 `int` 全换成 `float` 重新编译，汇编就变成了这样：
+把 `add` 里的 `int` 全换成 `float` 重新编译：
 
 ```text
 0000000000000000 <add>:
@@ -812,7 +792,7 @@ CPU 并不知道你打算按哪种解读，两种越界都会记下来。跨过�
    8:	c3                   	ret
 ```
 
-加法换成了 `addss`，寄存器换成了 `xmm0`，背后是专门的浮点电路。内存里依然只是 4 个普通字节，上面没有任何标记说明它是整数还是小数。类型是编译器知道的事，看到 `float`，它就生成 `addss`。
+加法换成了 `addss`，寄存器换成了 `xmm0`，背后是专门的浮点电路。内存里依然只是 4 个普通字节，没有任何标记说明它是整数还是小数。类型只有编译器知道，看到 `float`，它就生成 `addss`。
 
 按 IEEE 754 标准，`float` 的 32 位分成三段，1 位符号 $s$、8 位阶码 $e$、23 位尾数 $m$，对应的数值为：
 
@@ -822,19 +802,16 @@ $$
 
 这就是二进制版的科学计数法。阶码存的是实际指数加 127，这样负指数也能用无符号数存下；二进制里小数点前那一位恒为 1（规格化数下），干脆省略不存，多赚一位精度。
 
-下面是 0.1 存成 `float` 的比特布局，可以点比特位翻转，或者直接输入其他数字看看：
+0.1 存成 `float` 是这样：
 
 ```render html
 <style>
-  .fl { --blue: #356f9b; font-size: 13px; line-height: 1.5; font-variant-ligatures: none; }
-  :root[data-theme="dark"] .fl { --blue: #95bfdc; }
+  .fl { font-size: 13px; line-height: 1.5; font-variant-ligatures: none; }
   .top { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; }
   .in { display: flex; align-items: center; gap: 8px; color: var(--muted); }
-  .in input { width: 150px; min-height: 38px; padding: 0 10px; border: 1px solid var(--rule-strong); border-radius: 6px; background: var(--bg-raised); color: var(--text); font: 600 15px var(--font-mono); }
-  .in input:focus { outline: 2px solid var(--accent); outline-offset: 1px; border-color: transparent; }
+  .in input { width: 150px; font: 600 15px var(--font-mono); }
   .chips { display: flex; flex-wrap: wrap; gap: 6px; }
-  .chips button { min-height: 32px; padding: 0 10px; border: 1px solid var(--rule-strong); border-radius: 99px; background: none; color: var(--muted); font: 12.5px var(--font-mono); cursor: pointer; }
-  .chips button:hover { border-color: var(--text); color: var(--text); }
+  .chips .key { font-family: var(--font-mono); }
   .bits { display: flex; flex-wrap: wrap; gap: 10px 8px; margin: 18px 0 14px; }
   .grp { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
   .grp > div { display: flex; flex-wrap: wrap; gap: 2px; }
@@ -850,7 +827,7 @@ $$
   .man > span { color: var(--accent-ink); }
   .grp > span b { font: 600 12px var(--font-mono); margin-left: 6px; }
   @media (max-width: 520px) { .b { width: 20px; } .man > div { max-width: 264px; } }
-  @media (pointer: coarse) { .b { width: 28px; height: 38px; } .man > div { max-width: none; } .chips button { min-height: 38px; } }
+  @media (pointer: coarse) { .b { width: 28px; height: 38px; } .man > div { max-width: none; } }
   dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 8px 16px; margin: 0; }
   dt { color: var(--muted); }
   dt code { color: var(--text); font: 600 13px var(--font-mono); }
@@ -862,10 +839,10 @@ $$
   <div class="top">
     <label class="in">输入 <input type="text" inputmode="decimal" spellcheck="false" autocomplete="off" value="0.1" aria-label="输入一个数，看它存成 float 的样子"></label>
     <div class="chips">
-      <button type="button" data-v="0.1">0.1</button>
-      <button type="button" data-v="1">1</button>
-      <button type="button" data-v="16777217">16777217</button>
-      <button type="button" data-bits="64">eax 里的 64</button>
+      <button type="button" class="key" data-v="0.1">0.1</button>
+      <button type="button" class="key" data-v="1">1</button>
+      <button type="button" class="key" data-v="16777217">16777217</button>
+      <button type="button" class="key" data-bits="64">eax 里的 64</button>
     </div>
   </div>
   <div class="bits">
@@ -976,7 +953,7 @@ set(input.value);
 </script>
 ```
 
-0.1 写成二进制是 0.000110011001100…（`0011` 无限循环），23 位尾数装不下，只能就近舍入，最后实际存进去的是 0.100000001490116119384765625。
+0.1 写成二进制是 0.000110011001100…（`0011` 无限循环），23 位尾数装不下，只能就近舍入，实际存进去的是 0.100000001490116119384765625。
 
 换成 52 位尾数的 `double` 一样装不下，Python 用的就是 `double`：
 
@@ -987,24 +964,21 @@ set(input.value);
 
 0.1 和 0.2 存入时各自舍入了一次，相加后再舍入一次，结果就落在了离 0.3 最近的那个 `double` 旁边。
 
-尾数的位数固定不变，阶码每加 1，这些位要覆盖的数值范围就翻一倍，所以数越大，相邻两个浮点数的间距就越远。0.1 附近，相邻 `float` 差 $7.45 \times 10^{-9}$；到了 $2^{24}$（16777216）以后，相邻间距变成 2，16777217 存不进去，会被舍入回 16777216。所以浮点数一般不用 `==` 直接比，算钱通常用整数存到分。
+尾数的位数固定，阶码每加 1，这些位要覆盖的范围就翻一倍，所以数越大，相邻两个浮点数隔得越远。0.1 附近，相邻 `float` 差 $7.45 \times 10^{-9}$；到了 $2^{24}$（16777216）以后，间距变成 2，16777217 存不进去，会被舍入回 16777216。所以浮点数一般不用 `==` 直接比，算钱通常用整数存到分。
 
-再点一下“eax 里的 64”，把整数 64 的 4 个字节按 `float` 读，得到的是 $8.97 \times 10^{-44}$。
+反过来，`eax` 里整数 64 的 4 个字节，按 `float` 读是 $8.97 \times 10^{-44}$。
 
 ## 记住一个数：锁存器
 
-加法器算出来的 64 只停留在输出导线上，输入一变结果就跟着变。想把它存下来，电路得有记忆状态的能力。
+加法器算出来的 64 只停留在输出导线上，输入一变就跟着变。想存下来，电路得能记住状态。
 
-办法是引入反馈，把输出重新接回输入。用两个或非门交叉连接，每个门的输出接到另一个门的输入，按住 S 或 R 试试：
+办法是把输出接回输入。两个或非门交叉连接，每个门的输出接到另一个门的输入：
 
 ```render html
 <style>
   .lt { font-size: 13px; line-height: 1.5; font-variant-ligatures: none; }
   .keys { display: flex; flex-wrap: wrap; gap: 8px; }
-  .key { min-height: 40px; padding: 0 14px; border: 1px solid var(--rule-strong); border-radius: 6px; background: var(--bg-raised); box-shadow: 0 2px 0 var(--rule); color: var(--text); font-size: 13px; cursor: pointer; touch-action: none; -webkit-user-select: none; user-select: none; }
-  .key:hover { border-color: var(--text); }
   .key b { font: 600 14px var(--font-mono); margin-right: 6px; }
-  .key[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-ink); box-shadow: none; transform: translateY(2px); }
   .lt svg { display: block; width: 100%; height: auto; margin-top: 10px; overflow: visible; user-select: none; -webkit-user-select: none; }
   .w { fill: none; stroke: var(--rule-strong); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; transition: stroke .15s; }
   .w.on { stroke: var(--accent); stroke-width: 3; }
@@ -1170,23 +1144,19 @@ new ResizeObserver(([entry]) => {
 </script>
 ```
 
-初始时 S 和 R 都是 0。上面或非门的两个输入 R 和 $\bar{Q}$ 都是 0，输出 1，于是 Q = 1；Q 送进下面那个门，让 $\bar{Q}$ 维持在 0。两个门形成自锁闭环，状态就保持住了。按一下 R，Q 会被拉成 0，松手之后电路稳定在另一种自锁状态。
+S 和 R 都是 0 时，上面或非门的两个输入 R 和 $\bar{Q}$ 都是 0，输出 1，于是 Q = 1；Q 送进下面那个门，让 $\bar{Q}$ 维持在 0。两个门互相锁住，状态就保持住了。R 变成 1，Q 会被拉成 0，R 再回到 0，电路停在另一种锁住的状态。
 
-这就是 **SR 锁存器**，S 是置位（set），R 是复位（reset）。要是同时按住 S 和 R，两个输出都会被压成 0，同时松手时落到哪一边说不准，所以用的时候要避免两者同时为 1。
+这就是 **SR 锁存器**，S 是置位（set），R 是复位（reset）。S 和 R 同时为 1 时，两个输出都会被压成 0，再同时回到 0，落到哪一边说不准，所以要避免。
 
-锁存器能存状态，但只要 S、R 一动输出就立刻跟着变。前面看到加法器稳定前导线上会闪过 127 这样的错误中间值，这些毛刺显然不能被记下来，需要一根统一的时钟线来规定什么时候采样写入。
+锁存器的输出会立刻跟着 S、R 变。前面看到，加法器稳定前导线上会闪过 127 这样的中间值，这些毛刺不能被记下来，需要一根统一的时钟线来规定什么时候采样。
 
-给锁存器加上几个受时钟控制的门，再把两个这样的锁存器前后串起来。时钟为 0 时，前一级跟着输入 D 变，后一级不动；时钟跳到 1 的瞬间，前一级锁住，后一级把锁住的值送到输出 Q 上。整体效果是 Q 只在时钟从 0 跳到 1 的上升沿采样一次 D，这就是 **D 触发器**。可以先多切换几次 D，再点“时钟”看波形：
+给锁存器加上几个受时钟控制的门，再把两个这样的锁存器前后串起来。时钟为 0 时，前一级跟着输入 D 变，后一级不动；时钟跳到 1 的瞬间，前一级锁住，后一级把锁住的值送到输出 Q 上。整体效果是 Q 只在时钟从 0 跳到 1 的上升沿采样一次 D，这就是 **D 触发器**：
 
 ```render html
 <style>
-  .ff { --blue: #356f9b; font-size: 13px; line-height: 1.5; font-variant-ligatures: none; }
-  :root[data-theme="dark"] .ff { --blue: #95bfdc; }
+  .ff { font-size: 13px; line-height: 1.5; font-variant-ligatures: none; }
   .keys { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-  .key { min-height: 40px; padding: 0 14px; border: 1px solid var(--rule-strong); border-radius: 6px; background: var(--bg-raised); box-shadow: 0 2px 0 var(--rule); color: var(--text); font-size: 13px; cursor: pointer; }
-  .key:hover { border-color: var(--text); }
   .key b { margin-left: 8px; font: 600 14px var(--font-mono); }
-  .key[aria-pressed="true"] { border-color: var(--accent); color: var(--accent-ink); }
   .q { margin-left: auto; color: var(--muted); white-space: nowrap; }
   .q b { margin-left: 6px; color: var(--accent-ink); font: 600 16px var(--font-mono); }
   .ff svg { display: block; width: 100%; height: auto; margin-top: 12px; overflow: visible; }
@@ -1276,28 +1246,24 @@ new ResizeObserver(([entry]) => {
 </script>
 ```
 
-图里的竖向虚线是时钟上升沿，Q 只在这几处更新，值等于那一刻的 D。两次上升沿之间不管 D 翻多少次，Q 都不会受影响，时钟从 1 跌回 0 也不会触发变化。现在 D 是 1，Q 还是 0，要等下一次上升沿。
+竖向虚线是时钟上升沿，Q 只在这几处更新，值等于那一刻的 D。两次上升沿之间 D 怎么翻，Q 都不受影响，时钟从 1 跌回 0 也不会触发变化。
 
-把 32 个 D 触发器排成一排、接上同一根时钟线，就是前面提到的寄存器 `eax`。
+把 32 个 D 触发器排成一排、接上同一根时钟线，就是前面的寄存器 `eax`。
 
 ## 时钟：拍子不能太快
 
 CPU 里所有触发器都在同一个时钟信号的上升沿锁存数据，两次上升沿之间是一拍（一个时钟周期）。
 
-我这台笔记本的 CPU 最高 4.7 GHz，一拍只有 0.21 纳秒，连光在这段时间里也只能跑 6 厘米多。
+我这台笔记本的 CPU 最高 4.7 GHz，一拍只有 0.21 纳秒，光在这段时间里也只能跑 6 厘米多。
 
-这一拍之内，加法器必须把结果算稳，但每个门翻转都需要时间，进位还要一位一位往上传。下面画出 27 + 37 的 8 个和位随时间的变化，拖动图里的时钟沿或主频滑块，看看寄存器最终会锁存到什么值：
+这一拍之内，加法器必须把结果算稳。下面是 27 + 37 的 8 个和位随时间的变化，时钟沿落在哪，寄存器就锁存到哪一刻的值：
 
 ```render html title="假设每个门 20 皮秒"
 <style>
   .oc { font-size: 13px; line-height: 1.5; font-variant-ligatures: none; }
   .top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 20px; }
-  .seg { display: flex; flex-wrap: wrap; gap: 0 18px; }
-  .seg button { min-height: 40px; padding: 4px 0; border: 0; border-bottom: 2px solid var(--rule); background: none; color: var(--muted); font: 14px var(--font-mono); cursor: pointer; }
-  .seg button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
   .ctl { display: flex; align-items: center; gap: 10px; flex: 1 1 220px; max-width: 320px; color: var(--muted); }
   .ctl output { min-width: 5.2em; color: var(--text); font: 600 14px var(--font-mono); white-space: nowrap; }
-  .ctl input { flex: 1; min-height: 36px; margin: 0; accent-color: var(--accent); }
   .oc svg { display: block; width: 100%; height: auto; margin-top: 10px; overflow: visible; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
   .rl { fill: var(--muted); font: 12px var(--font-mono); dominant-baseline: central; }
   .lane { stroke: var(--rule); stroke-width: 1; }
@@ -1465,15 +1431,15 @@ new ResizeObserver(([entry]) => {
 </script>
 ```
 
-输出先是 62（27 异或 37），随后进位逐位往上传，把前面的 1 清成 0，依次经过 60、56、48、32、0，最后才稳在 64。主频定在 4.5 GHz 时一拍是 222 皮秒，可加法器要到 260 皮秒才稳定，所以寄存器锁存到的是错误值 0。
+输出先是 62（27 异或 37），随后进位逐位往上传，依次经过 60、56、48、32、0，最后才稳在 64。主频定在 4.5 GHz 时一拍是 222 皮秒，加法器要到 260 皮秒才稳定，所以寄存器锁存到的是 0。
 
 超频超过头程序会算错，就是因为电路还没算稳，下一个时钟沿就把中间结果采走了。时钟周期必须长于最慢的那条路径，也就是**关键路径**，而且得按最坏输入算。换成 127 + 1，进位要从最低位一路传到最高位，300 皮秒才稳定，主频得降到 3.3 GHz 以下才抄得对。
 
-想拉高主频只有两条路，要么让门翻转得更快，要么减少一拍里要穿过的门级数。前一条路得抬电压，而动态功耗大致和电压平方乘以频率成正比，发热涨得比主频快得多。2004 年奔腾 4 就做到了 3.8 GHz，二十年后最快的桌面 CPU 也才 6 GHz 出头。后一条路则是把一件事拆成几拍来做，也就是后面的流水线。
+想拉高主频，要么让门翻转得更快，要么减少一拍里要穿过的门。前一条路得抬电压，动态功耗大致和电压平方乘以频率成正比，发热涨得比主频快得多。2004 年奔腾 4 就做到了 3.8 GHz，二十年后最快的桌面 CPU 也才 6 GHz 出头。后一条路是把一件事拆成几拍来做，也就是后面的流水线。
 
 ## 内存：数据存在哪
 
-`add` 收到的 `rdi` 和 `rsi` 不是 27 和 37，而是两个内存地址。内存可以看成一长排字节，每个字节有个编号，这个编号就是地址。`rsp` 里存着栈顶地址，在 gdb 里把从它开始的 16 个字节打出来看看：
+`add` 收到的 `rdi` 和 `rsi` 不是 27 和 37，是两个内存地址。内存可以看成一长排字节，每个字节有个编号，这个编号就是地址。`rsp` 里存着栈顶地址，在 gdb 里把从它开始的 16 个字节打出来：
 
 ```text
 (gdb) x/16xb $rsp
@@ -1481,25 +1447,25 @@ new ResizeObserver(([entry]) => {
 0x7fffffffdb40:	0x1b	0x00	0x00	0x00	0x25	0x00	0x00	0x00
 ```
 
-从 `0x7fffffffdb40` 开始的 `1b 00 00 00` 是 27，后面的 `25 00 00 00` 是 37。低位字节放低地址、倒着读的方式叫**小端序**。x86 和绝大多数 ARM 平台都是小端序，而网络协议传输多字节数通常按大端序，高位在前。
+从 `0x7fffffffdb40` 开始的 `1b 00 00 00` 是 27，后面的 `25 00 00 00` 是 37。低位字节放在低地址，叫**小端序**。x86 和绝大多数 ARM 平台都是小端序，网络协议传多字节数通常按大端序，高位在前。
 
-前面 8 个字节倒过来拼成 `0x555555555080`，这是 `main` 里 `call` 的下一条指令，`add` 返回以后会跳回这里。`x` 和 `y` 为什么挨着排在栈上，我在[《C++ 的变量都住在哪》](/posts/cpp-memory/)里聊过。
+前面 8 个字节倒过来拼成 `0x555555555080`，这是 `main` 里 `call` 的下一条指令，`add` 返回以后会跳回这里。
 
-内存条动辄十几 GB，没法像寄存器那样用触发器存。一个触发器要十几二十个晶体管，16 GB 换算下来是一千三百多亿位，成本和面积都扛不住。所以主存用 DRAM，每一位只需一个晶体管配一个小电容，电容有电荷是 1，没电荷是 0。寻址时地址进译码器选通对应的一根线，$k$ 位地址能选 $2^k$ 根。因为电容会漏电，每隔几十毫秒就得全部读一遍再写回去，这叫**刷新**。
+内存条动辄十几 GB，没法像寄存器那样用触发器存。一个触发器要十几二十个晶体管，16 GB 是一千三百多亿位，成本和面积都扛不住。所以主存用 DRAM，每一位只要一个晶体管配一个小电容，有电荷是 1，没电荷是 0。寻址时地址进译码器，选通对应的一根线，$k$ 位地址能选 $2^k$ 根。电容会漏电，每隔几十毫秒就得全部读一遍再写回去，这叫**刷新**。
 
-DRAM 便宜、容量大，代价就是慢。到底慢多少，等把 CPU 拼起来再实测。
+DRAM 便宜、容量大，代价是慢。到底多慢，等把 CPU 拼起来再测。
 
 ## 取指，译码，执行
 
-主要部件都齐了，ALU 算，寄存器记，内存存数据和指令，时钟给节拍，还差一个控制核心来安排它们每一拍分别干什么。
+ALU 算，寄存器记，内存存数据和指令，时钟给节拍，还差一个控制核心来安排它们每一拍干什么。
 
-CPU 里有个 `rip` 寄存器，存着下一条指令的地址。剩下的就是一个不断重复的三步循环：
+CPU 里有个 `rip` 寄存器，存着下一条指令的地址。剩下的就是一个不断重复的循环：
 
 1. **取指**：按 `rip` 从内存读出指令字节，再把 `rip` 移到下一条指令。
 2. **译码**：解析这几个字节是什么操作，用到哪些寄存器。
 3. **执行**：让 ALU 运算，按需读写寄存器和内存。
 
-看第一条指令 `8b 06`。第一个字节 `8b` 是操作码，表示从寄存器或内存读 4 个字节送进某个寄存器，具体涉及哪两个寄存器写在紧随其后的 ModRM 字节里。把 `06` 拆成二进制是 `00 000 110`：
+看第一条指令 `8b 06`。`8b` 是操作码，表示从寄存器或内存读 4 个字节送进某个寄存器，具体是哪两个，写在后面的 ModRM 字节里。`06` 拆成二进制是 `00 000 110`：
 
 | 字段 | 位 | 意思 |
 | --- | --- | --- |
@@ -1507,20 +1473,17 @@ CPU 里有个 `rip` 寄存器，存着下一条指令的地址。剩下的就是
 | reg | `000` | `eax` |
 | r/m | `110` | 地址在 `rsi` 里 |
 
-第二条是 `03 07`，`03` 表示加法，`07` 拆开是 `00 000 111`，最后三位 `111` 对应 `rdi`。`06` 和 `07` 只差最低位 1 比特，差的正好就是 `rsi` 和 `rdi`。
+第二条是 `03 07`，`03` 表示加法，`07` 拆开是 `00 000 111`，最后三位 `111` 对应 `rdi`。`06` 和 `07` 只差最低 1 比特，差的就是 `rsi` 和 `rdi`。
 
-译码器在硬件上就像一张焊死的真值表，指令字节进去，控制信号出来。控制信号是一束导线，高低电平决定把哪个寄存器连到 ALU、ALU 做加还是减、算完写回哪里。
+译码器像一张焊死的真值表，指令字节进去，控制信号出来。控制信号是一束导线，高低电平决定把哪个寄存器连到 ALU、ALU 做加还是减、算完写回哪里。
 
-下面这个简化 CPU 跑的就是刚才那 5 个字节，地址和寄存器值来自前面 gdb 的实测。画面停在第一条指令刚译码完的位置，点“单步”往下看：
+下面这个简化 CPU 跑的就是刚才那 5 个字节：
 
-```render html title="地址、字节和寄存器的值来自 gdb（GCC 16.2，-O2）"
+```render html title="地址、字节和寄存器的值都来自前面的 gdb"
 <style>
   .mc { position: relative; font-size: 13px; line-height: 1.5; font-variant-ligatures: none; }
   .top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 20px; }
-  .keys { display: flex; gap: 8px; }
-  .key { min-height: 38px; padding: 0 14px; border: 1px solid var(--rule-strong); border-radius: 6px; background: var(--bg-raised); box-shadow: 0 2px 0 var(--rule); color: var(--text); font-size: 13px; cursor: pointer; }
   .key:hover:not(:disabled) { border-color: var(--text); }
-  .key:disabled { cursor: default; opacity: .4; }
   .stages { display: flex; gap: 4px; margin: 0; padding: 0; list-style: none; }
   .stages li { padding: 3px 10px; border-radius: 99px; color: var(--faint); font-size: 13px; transition: background-color .2s, color .2s; }
   .stages li.on { background: var(--accent-soft); color: var(--accent-ink); font-weight: 600; }
@@ -1577,11 +1540,6 @@ CPU 里有个 `rip` 寄存器，存着下一条指令的地址。剩下的就是
 </style>
 <section class="mc" aria-label="一个只认三条指令的 x86 小 CPU，按 gdb 里的真实地址跑 add 的 5 个字节">
   <div class="top">
-    <div class="keys">
-      <button type="button" class="key next">单步</button>
-      <button type="button" class="key auto">自动</button>
-      <button type="button" class="key again">重来</button>
-    </div>
     <ol class="stages"><li>取指</li><li>译码</li><li>执行</li></ol>
   </div>
   <div class="grid">
@@ -1593,6 +1551,10 @@ CPU 里有个 `rip` 寄存器，存着下一条指令的地址。剩下的就是
     </div>
   </div>
   <p class="note" aria-live="polite"></p>
+  <div class="timeline">
+    <button type="button" class="play" aria-label="播放"></button>
+    <input type="range" min="0" max="1" step="1" value="0" aria-label="执行到第几步" />
+  </div>
 </section>
 <script>
 const root = document.querySelector('.mc');
@@ -1634,7 +1596,7 @@ function run() {
   return out;
 }
 const STEPS = run();
-let idx = 2, timer = 0, playing = false;
+let idx = 0;
 
 // 搭格子
 const regs = root.querySelector('.regs');
@@ -1706,8 +1668,6 @@ function draw(S, prev) {
   let note = NOTES[S.stage + 1];
   if (S.stage === 2) note = S.ret ? '执行：rsp 指着的 8 个字节就是返回地址，rip 换成它，回到 main' : S.bytes[0] === 0x8b ? `执行：按 ${R64[S.m.rm]} 里的地址读 4 个字节，放进 ${R32[S.m.reg]}` : `执行：按 ${R64[S.m.rm]} 里的地址读 4 个字节，和 ${R32[S.m.reg]} 一起送进运算器`;
   root.querySelector('.note').textContent = note;
-  root.querySelector('.next').disabled = idx >= STEPS.length - 1;
-  root.querySelector('.auto').textContent = playing ? '暂停' : '自动';
   if (prev && !reduce) fly(S);
 }
 
@@ -1737,24 +1697,13 @@ function fly(S) {
   ], { duration: 900, easing: 'cubic-bezier(.4, 0, .2, 1)' }).finished.then(() => p.remove());
 }
 
-function go(i) {
-  const prev = STEPS[idx];
-  idx = i;
-  draw(STEPS[idx], i > 0 && prev);
-}
-function stop() { playing = false; clearInterval(timer); draw(STEPS[idx]); }
-root.querySelector('.next').addEventListener('click', () => { stop(); if (idx < STEPS.length - 1) go(idx + 1); });
-root.querySelector('.again').addEventListener('click', () => { stop(); go(0); });
-root.querySelector('.auto').addEventListener('click', () => {
-  if (playing) return stop();
-  if (idx >= STEPS.length - 1) go(0);
-  playing = true;
-  draw(STEPS[idx]);
-  timer = setInterval(() => {
-    if (idx >= STEPS.length - 1) return stop();
-    go(idx + 1);
-    if (idx >= STEPS.length - 1) stop();
-  }, 1400);
+const line = root.querySelector('.timeline'), range = line.querySelector('input');
+range.max = STEPS.length - 1;
+line.dataset.ms = 1400 * range.max;
+range.addEventListener('input', () => {
+  const forward = Number(range.value) === idx + 1;
+  idx = Number(range.value);
+  draw(STEPS[idx], forward);
 });
 draw(STEPS[idx]);
 </script>
@@ -1762,23 +1711,21 @@ draw(STEPS[idx]);
 
 最后的 `ret` 从栈顶读出 8 个字节放进 `rip`，把 `rsp` 加 8，下一次取指就回到了 `main`。
 
-指令和数据放在同一块内存里，CPU 照着 `rip` 一条条取出执行，这套思路最早写在 1945 年冯·诺依曼的 EDVAC 报告里，至今仍是主流计算机的基础。
+指令和数据放在同一块内存里，CPU 照着 `rip` 一条条取出执行，这套思路写在 1945 年冯·诺依曼的 EDVAC 报告里，至今仍是主流计算机的基础。
 
-x86 的指令长度不一，短的 1 个字节，长的 15 个字节，前面还能加各种前缀，硬件译码很复杂。所以现代 x86 CPU 会先把指令拆成更规整的微操作（µop），比如把 `add (%rdi),%eax` 拆成一个读内存和一个加法，再送给后面执行。
+x86 的指令短的 1 个字节，长的 15 个字节，前面还能加各种前缀，译码很复杂。所以现代 x86 CPU 会先把指令拆成更规整的微操作（µop），比如 `add (%rdi),%eax` 拆成一个读内存和一个加法，再送给后面执行。
 
 ## 内存跟不上
 
 CPU 一拍只要 0.21 纳秒，去内存读一次数要多久？
 
-常用测法叫**指针追逐**，申请一块内存，让每个元素存着下一个元素的位置，并且把访问顺序全部打乱。不读出当前这个数，就不知道下一个在哪，CPU 没法提前预取，只能老实等着。把这块内存从 4 KB 一路加到 64 MB，看平均每次读取的耗时。点下面按钮也能在你的设备上测一遍：
+常用测法叫**指针追逐**：申请一块内存，让每个元素存着下一个元素的位置，并把访问顺序打乱。不读出当前这个数，就不知道下一个在哪，CPU 没法提前预取，只能老实等着。把这块内存从 4 KB 一路加到 64 MB，看平均每次读取的耗时：
 
 ```render html title="我的笔记本：i7-12650H，Chromium，测量时开着省电模式"
 <style>
   .lat { font-size: 13px; line-height: 1.5; font-variant-ligatures: none; }
   .top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
-  .key { min-height: 38px; padding: 0 14px; border: 1px solid var(--rule-strong); border-radius: 6px; background: var(--bg-raised); box-shadow: 0 2px 0 var(--rule); color: var(--text); font-size: 13px; cursor: pointer; }
   .key:hover:not(:disabled) { border-color: var(--text); }
-  .key:disabled { cursor: default; opacity: .4; }
   .status { color: var(--muted); font-size: 13px; }
   .status b { color: var(--accent-ink); font: 600 13px var(--font-mono); }
   .legend { display: inline-flex; align-items: center; gap: 6px; color: var(--accent-ink); font-size: 12.5px; font-weight: 600; }
@@ -1790,7 +1737,7 @@ CPU 一拍只要 0.21 纳秒，去内存读一次数要多久？
   .axt { fill: var(--muted); font-size: 12px; }
   .cache { stroke: var(--rule-strong); stroke-width: 1; stroke-dasharray: 3 4; }
   .cache-t { fill: var(--faint); font: 11px var(--font-mono); text-anchor: middle; }
-  .zone { fill: var(--text); font-size: 12.5px; font-weight: 600; text-anchor: middle; }
+  .zone { fill: var(--text); font-size: 12.5px; font-weight: 600; text-anchor: middle; paint-order: stroke; stroke: var(--bg); stroke-width: 4px; stroke-linejoin: round; }
   .ref { fill: none; stroke: var(--muted); stroke-width: 2; stroke-linejoin: round; }
   .ref-d { fill: var(--bg); stroke: var(--muted); stroke-width: 1.6; }
   .you { fill: none; stroke: var(--accent); stroke-width: 2.4; stroke-linejoin: round; }
@@ -1921,7 +1868,7 @@ new ResizeObserver(([entry]) => {
 </script>
 ```
 
-测出来的曲线是一级一级往上的台阶，每级台阶跃升的位置都落在一级缓存的容量附近：
+曲线是一级一级往上的台阶，每次跃升都在某一级缓存的容量附近：
 
 | 数据放在 | 大小 | 读一次 |
 | --- | --- | --- |
@@ -1930,29 +1877,26 @@ new ResizeObserver(([entry]) => {
 | L3 | 24 MB | 几十纳秒 |
 | 内存 | 16 GB | 180 纳秒左右 |
 
-测量时笔记本开着省电模式，主频在 1.7 GHz 左右，算下来 L1 的 3 纳秒正好对应 5 拍。
+测量时笔记本开着省电模式，主频在 1.7 GHz 左右，算下来 L1 的 3 纳秒正好是 5 拍。
 
-缓存是集成在 CPU 内部的小块高速内存，用来存最近读过的数据副本。访问一个地址时先查缓存，查到了叫**命中**，直接用；没查到叫**缺失**，这时才往下级缓存或主存去读，读回来的数据在缓存里留一份副本，并淘汰掉一份旧的。
+缓存是 CPU 内部的小块高速内存，存着最近读过的数据的副本。访问一个地址时先查缓存，查到了叫**命中**，直接用；没查到叫**缺失**，这时才往下级缓存或主存去读，读回来的数据留一份副本，淘汰掉一份旧的。
 
-这颗 CPU 有三级缓存，用的都是 SRAM。和 DRAM 不同，SRAM 每位用 6 个晶体管搭成锁存器结构，不用刷新、速度快，代价是占面积也贵。L1 离运算单元最近，最小最快，越往外越大越慢。数据块小到 L1 装得下时，每次读取几乎都命中 L1；大过 L1 以后，一部分访问就得去 L2 找，曲线随之迈上一级台阶。
+这颗 CPU 有三级缓存，用的都是 SRAM，每位用 6 个晶体管搭成锁存器，不用刷新、速度快，代价是占面积也贵。L1 离运算单元最近，最小最快，越往外越大越慢。数据块小到 L1 装得下时，每次读取几乎都命中 L1；大过 L1 以后，一部分访问得去 L2 找，曲线就迈上一级台阶。
 
-L1 和主存的延迟差了大概 60 倍。如果把一拍放大成 1 秒，读一次 L1 相当于等 5 秒，读一次内存就得等上五分多钟。
+L1 和主存的延迟差了大概 60 倍。把一拍放大成 1 秒，读一次 L1 是 5 秒，读一次内存就是五分钟。
 
-这么小的缓存能管用，靠的是程序访存的两个规律。刚读过的数据很快还会再读，这叫**时间局部性**；读了一个地址，旁边的数据往往很快也会用到，这叫**空间局部性**。因此缺失时 CPU 不会只搬一个数，而是把包含它在内的连续 64 字节一起加载进来，这 64 字节叫做一个**缓存行**。
+缓存这么小还能管用，靠的是程序访存的两个规律。刚读过的数据很快还会再读，叫**时间局部性**；读了一个地址，旁边的数据往往很快也会用到，叫**空间局部性**。所以缺失时 CPU 不会只搬一个数，会把连续 64 字节一起搬进来，这 64 字节叫一个**缓存行**。
 
 ## 缓存行：一次搬 64 字节
 
-`x` 在 `0x7fffffffdb40`，`y` 在 `0x7fffffffdb44`。`0x7fffffffdb40` 正好是 64 的倍数，说明两个数落在同一个缓存行里，加载一次就全都有了。
+`x` 在 `0x7fffffffdb40`，`y` 在 `0x7fffffffdb44`。前者正好是 64 的倍数，说明两个数落在同一个缓存行里，搬一次就全有了。
 
-同样的数据换个顺序读，缺失次数能差好几倍。下面把缓存缩小成只装得下 4 个缓存行，每行 4 个数；测试数组是 $8 \times 8$ 的，在内存里按行连续存放，一行 8 个数正好跨两个缓存行（图里每行中间留了一道缝）。对比一下按行和按列各读一遍：
+同样的数据换个顺序读，缺失次数能差好几倍。下面把缓存缩小成只装得下 4 个缓存行，每行 4 个数；数组是 $8 \times 8$ 的，在内存里按行连续存放，一行 8 个数正好跨两个缓存行（图里每行中间留了一道缝）：
 
-```render html title="缓存缩小成 4 个缓存行、每个 4 个数；底下的耗时是真跑的"
+```render html title="缓存缩小成 4 个缓存行，每个 4 个数"
 <style>
   .cl { font-size: 13px; line-height: 1.5; font-variant-ligatures: none; }
-  .keys { display: flex; flex-wrap: wrap; gap: 8px; }
-  .key { min-height: 38px; padding: 0 14px; border: 1px solid var(--rule-strong); border-radius: 6px; background: var(--bg-raised); box-shadow: 0 2px 0 var(--rule); color: var(--text); font-size: 13px; cursor: pointer; }
   .key:hover:not(:disabled) { border-color: var(--text); }
-  .key:disabled { cursor: default; opacity: .4; }
   .pair { display: grid; grid-template-columns: repeat(2, minmax(0, 250px)); gap: 16px 36px; margin-top: 16px; }
   @media (max-width: 420px) { .pair { gap: 16px 14px; } }
   .h { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-bottom: 6px; }
@@ -1980,13 +1924,13 @@ L1 和主存的延迟差了大概 60 倍。如果把一拍放大成 1 秒，读�
   .bench .run { grid-column: 1 / -1; justify-self: start; margin-top: 4px; }
 </style>
 <section class="cl" aria-label="同一个 8×8 的数组，按行读和按列读，缓存缺失的次数差 4 倍">
-  <div class="keys">
-    <button type="button" class="key play">从头走一遍</button>
-    <button type="button" class="key step">走一步</button>
-  </div>
   <div class="pair">
     <div data-w="row"><div class="h"><b>按行</b><span>缺失 <em></em> 次</span></div><div class="m"></div></div>
     <div data-w="col"><div class="h"><b>按列</b><span>缺失 <em></em> 次</span></div><div class="m"></div></div>
+  </div>
+  <div class="timeline" data-ms="4600">
+    <button type="button" class="play" aria-label="播放"></button>
+    <input type="range" min="0" max="64" step="1" value="64" aria-label="读到第几个数" />
   </div>
   <div class="legend"><span><i class="miss"></i>缺失，搬一个缓存行（4 个数）</span><span><i class="hit"></i>命中</span><span><i class="in"></i>此刻在缓存里</span></div>
   <div class="bench">
@@ -1997,12 +1941,11 @@ L1 和主存的延迟差了大概 60 倍。如果把一拍放大成 1 秒，读�
   </div>
 </section>
 <script>
-const N = 8, LINE = 4, WAYS = 4, DT = 70;
+const N = 8, LINE = 4, WAYS = 4;
 // 我的笔记本上（Chromium）测的：按行、按列各加一遍要多少毫秒
 const MINE = { row: 2.4, col: 8.3 };
 const root = document.querySelector('.cl');
-const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
-let t = N * N, timer = 0, bench = { ...MINE }, mine = true;
+let t = N * N, bench = { ...MINE }, mine = true;
 
 // 一个只有 4 行的小缓存，满了就踢掉最久没用的那行
 function walk(order) {
@@ -2044,23 +1987,6 @@ function draw() {
   root.querySelector('.bench b').textContent = `$2048 \\times 2048$ 个 int，加一遍（${mine ? '我的笔记本' : '这台设备'}）`;
 }
 
-function play() {
-  clearInterval(timer);
-  if (reduce) { t = N * N; return draw(); }
-  t = 0;
-  draw();
-  timer = setInterval(() => {
-    t++;
-    draw();
-    if (t >= N * N) clearInterval(timer);
-  }, DT);
-}
-function stepOnce() {
-  clearInterval(timer);
-  t = t >= N * N ? 1 : t + 1;
-  draw();
-}
-
 // 真跑一遍：同样的数据，只换循环的顺序
 function sum(m, n, byRow) {
   let s = 0;
@@ -2091,33 +2017,32 @@ async function measure() {
   key.textContent = '再测一次';
 }
 
-root.querySelector('.play').addEventListener('click', play);
-root.querySelector('.step').addEventListener('click', stepOnce);
+const range = root.querySelector('input');
+range.addEventListener('input', () => { t = Number(range.value); draw(); });
 root.querySelector('.run').addEventListener('click', measure);
 draw();
 </script>
 ```
 
-按行读时，每个缓存行只在第一个元素缺失一次，后面 3 个数全部命中，一共只缺失 16 次。按列读则是 64 次全缺失，因为一列 8 个数分散在 8 个缓存行里，而缓存总共只留得下 4 个。点“走一步”看按列那一侧，带边框的是此刻留在缓存里的行，刚读到第 5 行时第 1 行的就被淘汰了，等下一列重新回到第 1 行又得再搬一遍。
+按行读，每个缓存行只在第一个元素缺失一次，后面 3 个数全部命中，一共缺失 16 次。按列读则是 64 次全缺失，一列 8 个数分散在 8 个缓存行里，缓存只留得下 4 个，读到第 5 行时第 1 行的就被淘汰了，等下一列回到第 1 行又得再搬一遍。
 
-真跑一个 $2048 \times 2048$ 的数组，按行求和只要 2.4 毫秒，按列则要 8.3 毫秒。C 语言的二维数组按行存储，所以双重循环要让外层走行、内层走列。数组怎么布局、按什么顺序遍历，对性能的影响往往比省一两条指令大得多。
+真跑一个 $2048 \times 2048$ 的数组，按行求和要 2.4 毫秒，按列要 8.3 毫秒。C 语言的二维数组按行存储，所以双重循环要让外层走行、内层走列。数组怎么布局、按什么顺序遍历，对性能的影响往往比省一两条指令大得多。
 
-硬件怎么判断一个地址在不在缓存里？每个缓存行旁边都会记着它来自内存哪一片区域（标签）。查的时候全表挨个比太慢，所以先用地址中间的几位直接选出一组，只和这一组里的几条缓存行并行比较（L1 通常每组 8 路或 12 路），这叫**组相联**。某一组满了，再从中替换掉一条。上面那张图为了直观，只画了一组。
+硬件怎么判断一个地址在不在缓存里？每个缓存行旁边都记着它来自内存哪一片区域（标签）。全表挨个比太慢，所以先用地址中间的几位选出一组，只和这一组里的几条缓存行并行比较（L1 通常每组 8 路或 12 路），这叫**组相联**。某一组满了，再从中替换掉一条。上面那张图为了直观，只画了一组。
 
-写操作也类似，通常先写进缓存，等这条缓存行以后被替换出去时再写回主存。
+写操作也类似，通常先写进缓存，等这条缓存行被替换出去时再写回主存。
 
 ## 地址是假的：虚拟内存
 
-把栈地址 `0x7fffffffdb40` 换算成字节，差不多在 128 TB 的位置，可我这台电脑只有 16 GB 内存，地址比物理内存大了八千多倍。
+把栈地址 `0x7fffffffdb40` 换算成字节，差不多在 128 TB 的位置，可我这台电脑只有 16 GB 内存。
 
-这是因为程序看到的都是虚拟地址。操作系统把内存按 4 KB 分成一页页，给每个进程维护一张页表，记录虚拟页到物理页的映射，CPU 每次访存前都先照表把虚拟地址换成物理地址。4 KB 是 $2^{12}$ 字节，所以地址的低 12 位作为页内偏移原样保留，剩下的高位拿去查表。
+程序看到的都是虚拟地址。操作系统把内存按 4 KB 分成一页页，给每个进程维护一张页表，记录虚拟页到物理页的映射，CPU 每次访存前先照表把虚拟地址换成物理地址。4 KB 是 $2^{12}$ 字节，所以低 12 位作为页内偏移原样保留，剩下的高位拿去查表。
 
-x86-64 通常只用低 48 位虚拟地址，去掉 12 位偏移还剩 36 位，对应 $2^{36}$ 个页。如果用平铺的大表来存，每页占 8 字节，一张表就要 512 GB。好在绝大部分虚拟页根本用不上，所以页表拆成四级树状结构，没用到的分支直接不建，每一级用 9 位作下标：
+x86-64 通常只用低 48 位虚拟地址，去掉 12 位偏移还剩 36 位，对应 $2^{36}$ 个页。每页占 8 字节的话，一张平铺的大表就要 512 GB。好在绝大部分虚拟页用不上，所以页表拆成四级树，没用到的分支不建，每一级用 9 位作下标：
 
 ```render html
 <style>
-  .pw { --blue: #356f9b; font-size: 13px; line-height: 1.5; font-variant-ligatures: none; }
-  :root[data-theme="dark"] .pw { --blue: #95bfdc; }
+  .pw { font-size: 13px; line-height: 1.5; font-variant-ligatures: none; }
   .va { margin-bottom: 10px; color: var(--muted); }
   .va code { margin-left: 6px; color: var(--text); font: 600 15px var(--font-mono); }
   .fields { display: grid; grid-template-columns: 9fr 9fr 9fr 9fr 12fr; gap: 6px; }
@@ -2150,15 +2075,11 @@ x86-64 通常只用低 48 位虚拟地址，去掉 12 位偏移还剩 36 位，�
     .walk { grid-template-columns: repeat(3, minmax(0, 1fr)); row-gap: 28px; }
     .s:nth-child(4)::before { display: none; }
   }
-  .ctl { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-top: 8px; }
-  .key { min-height: 38px; padding: 0 14px; border: 1px solid var(--rule-strong); border-radius: 6px; background: var(--bg-raised); box-shadow: 0 2px 0 var(--rule); color: var(--text); font-size: 13px; cursor: pointer; }
-  .key:hover { border-color: var(--text); }
-  .cnt { color: var(--muted); }
   .cnt b { margin: 0 3px; color: var(--text); font: 600 14px var(--font-mono); }
   .f, .s { transition: opacity .2s; }
-  .pw.run .f, .pw.run .s { opacity: .32; }
-  .pw.run .f.done, .pw.run .s.done, .pw.run .f.on, .pw.run .s.on { opacity: 1; }
-  .pw.run .f.on, .pw.run .s.on { outline: 2px solid var(--text); outline-offset: 1px; }
+  .pw.walking .f, .pw.walking .s { opacity: .32; }
+  .pw.walking :is(.done, .on) { opacity: 1; }
+  .pw.walking .on { outline: 2px solid var(--text); outline-offset: 1px; }
   @media (prefers-reduced-motion: reduce) { .f, .s { transition: none; } }
 </style>
 <section class="pw" aria-label="虚拟地址 0x7fffffffdb40 拆成四个 9 位的下标和一个 12 位的页内偏移，查四级页表">
@@ -2178,48 +2099,36 @@ x86-64 通常只用低 48 位虚拟地址，去掉 12 位偏移还剩 36 位，�
     <div class="s lv"><span>第 4 级表</span><b>[509]</b></div>
     <div class="s end"><span>物理页</span><b>+ 0xb40</b></div>
   </div>
-  <div class="ctl">
-    <button type="button" class="key go">一级一级查</button>
+  <div class="timeline" data-ms="5600">
+    <button type="button" class="play" aria-label="播放"></button>
+    <input type="range" min="0" max="6" step="1" value="6" aria-label="查到第几步" />
     <span class="cnt">读内存<b></b>次</span>
   </div>
 </section>
 <script>
 const root = document.querySelector('.pw');
 const fields = [...root.querySelectorAll('.f')], steps = [...root.querySelectorAll('.s')];
-const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const count = root.querySelector('.cnt b');
-let k = -1, timer = 0;                  // −1：整条路都亮着；0 到 5：查到下面第几格
+let k = -1;                  // −1：整条路都亮着；0 到 5：查到下面第几格
 
 function draw() {
-  root.classList.toggle('run', k >= 0);
+  root.classList.toggle('walking', k >= 0);
   steps.forEach((s, i) => { s.classList.toggle('on', i === k); s.classList.toggle('done', k >= 0 && i < k); });
   // 第 k 格用的是上面第 k − 1 段：前四段是四级表的下标，最后一段是页内偏移
   fields.forEach((f, i) => { f.classList.toggle('on', i === k - 1); f.classList.toggle('done', k >= 0 && i < k - 1); });
   count.textContent = k < 0 ? 4 : Math.min(4, k);
 }
-function next() {
-  k = k >= 5 ? -1 : k + 1;
-  if (k < 0) clearInterval(timer);
-  draw();
-}
-root.querySelector('.go').addEventListener('click', () => {
-  clearInterval(timer);
-  if (reduce) return next();            // 不放动画：点一下走一格
-  k = 0;
-  draw();
-  timer = setInterval(next, 900);
-});
+const range = root.querySelector('input');
+range.addEventListener('input', () => { k = range.value === range.max ? -1 : Number(range.value); draw(); });
 draw();
 </script>
 ```
 
-CR3 寄存器里存着第 1 级页表的地址。硬件拿最高的 9 位作下标，从第 1 级表读出第 2 级表的位置，再用下一段 9 位去查第 2 级表，一路追到第 4 级才拿到物理页地址，拼上低 12 位偏移，就是数据真正的物理位置。
+CR3 寄存器里存着第 1 级页表的地址。硬件拿最高的 9 位作下标，从第 1 级表读出第 2 级表的位置，再用下一段 9 位去查第 2 级表，一路追到第 4 级才拿到物理页地址，拼上低 12 位偏移，就是数据真正的物理位置。每张子表 512 项、每项 8 字节，刚好一页。
 
-每张子表 512 项、每项 8 字节，正好 4 KB，刚好一页。不过照这样算，每翻译一个地址都要先读四次内存。
+照这样算，每翻译一个地址都要先读四次内存。CPU 当然不会次次这么查，它内部有一个专存翻译结果的小缓存，叫 **TLB**，命中时几乎不花额外时间。前面那条曲线右侧飙得那么高，有一部分原因就是访问跨度超出了 TLB 的容量，不得不反复查页表。
 
-CPU 当然不会次次这么查，它内部配了一个专存翻译结果的小缓存，叫 **TLB**，命中时几乎不花额外时间。前面那条台阶曲线右侧飙得那么高，有一部分原因就是访问跨度超出了 TLB 容量，不得不反复重新查页表。
-
-页表还顺带负责内存隔离和保护。每个进程各自有一套页表，A 进程的地址映射不到 B 进程的物理内存，互相看不见。表项里还记着读写和执行权限，地址查不到或者权限不对，CPU 就触发异常，操作系统通常会给进程发 SIGSEGV（段错误）。内存吃紧时，系统还能把不常用的页换到硬盘上，等用到再搬回来。
+页表还负责隔离和保护。每个进程各有一套页表，A 进程的地址映射不到 B 进程的物理内存。表项里还记着读写和执行权限，地址查不到或者权限不对，CPU 就触发异常，操作系统通常会给进程发 SIGSEGV（段错误）。内存吃紧时，系统还能把不常用的页换到硬盘上，用到再搬回来。
 
 ## 流水线：几条指令错开做
 
@@ -2229,7 +2138,7 @@ $$
 \text{时间} = \text{指令条数} \times \text{CPI} \times \text{每拍多长}
 $$
 
-CPI 是平均每条指令消耗的拍数。指令条数由代码和编译器决定，剩下两项互相牵制。前面说过，想压短每拍的时间，可以把一件事拆成几拍做。典型做法是把一条指令分成五个阶段，每步各有独立电路，各占一拍：
+CPI 是平均每条指令消耗的拍数。指令条数由代码和编译器决定，剩下两项互相牵制。想压短每拍的时间，可以把一件事拆成几拍做，典型做法是把一条指令分成五个阶段，各有独立电路，各占一拍：
 
 - **取指**：按地址读出指令；
 - **译码**：解析指令类型，读出要用的寄存器；
@@ -2237,7 +2146,7 @@ CPI 是平均每条指令消耗的拍数。指令条数由代码和编译器决�
 - **访存**：需要读写内存的指令在这一步访存；
 - **写回**：把结果写进目标寄存器。
 
-每拍确实短了，但如果等一条指令完整走完 5 拍再做下一条，CPI 会涨到 5，五套电路大部分时间都在空转。就像洗衣服不会等第一筐烘干才洗第二筐一样，第一条进入译码时，第二条马上就能取指。只要在相邻阶段之间隔一排流水线寄存器，每来一个时钟沿，每条指令的中间状态就集体往前挪一格。
+每拍短了，但如果等一条指令走完 5 拍再做下一条，CPI 会涨到 5，五套电路大部分时间都在空转。就像洗衣服不会等第一筐烘干才洗第二筐，第一条进入译码时，第二条就能取指。只要在相邻阶段之间隔一排流水线寄存器，每来一个时钟沿，每条指令的中间状态就集体往前挪一格。
 
 教科书讲流水线一般用 RISC 指令集，指令等长，只有专门的 load 和 store 读写内存，切进五级特别整齐。`add` 编译成 RISC-V 长这样：
 
@@ -2248,24 +2157,14 @@ addw  a0, a1, a0
 ret
 ```
 
-`a0`、`a1` 放前两个参数，返回值也放 `a0`，`lw` 表示按寄存器里的地址读 4 个字节。x86 一条 `add (%rdi),%eax` 同时读内存和做加法，在 RISC-V 里要拆成两条；而现代 x86 CPU 内部也是先把指令拆成类似微操作，再送进流水线。
+`a0`、`a1` 放前两个参数，返回值也放 `a0`，`lw` 表示按寄存器里的地址读 4 个字节。x86 一条 `add (%rdi),%eax` 又读内存又做加法，在 RISC-V 里要拆成两条。
 
-下面是 `main` 调用 `add` 前后真正执行的 12 条 RISC-V 指令。每行一条指令，每列一拍，竖着看一列就是这一拍五个工位上各在跑哪条。点“播放”，或拖滑块一拍一拍看：
+下面是 `main` 调用 `add` 前后真正执行的 12 条 RISC-V 指令。每行一条指令，每列一拍，竖着看一列就是这一拍五个工位上各在跑哪条：
 
-```render html title="教科书上的五级流水线，带转发；指令是 clang 编译的 RISC-V 版"
+```render html title="教科书上的五级流水线，带转发"
 <style>
-  .pl { --blue: #356f9b; font-size: 13px; line-height: 1.5; font-variant-ligatures: none; }
-  :root[data-theme="dark"] .pl { --blue: #95bfdc; }
+  .pl { font-size: 13px; line-height: 1.5; font-variant-ligatures: none; }
   .top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 20px; }
-  .seg { display: flex; flex-wrap: wrap; gap: 0 18px; }
-  .seg button { min-height: 40px; padding: 4px 0; border: 0; border-bottom: 2px solid var(--rule); background: none; color: var(--muted); font-size: 14px; cursor: pointer; }
-  .seg button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
-  .run { display: flex; align-items: center; gap: 10px; flex: 1 1 260px; max-width: 380px; }
-  .key { flex: none; min-width: 4.4em; min-height: 38px; padding: 0 14px; border: 1px solid var(--rule-strong); border-radius: 6px; background: var(--bg-raised); box-shadow: 0 2px 0 var(--rule); color: var(--text); font-size: 13px; cursor: pointer; }
-  .key:hover { border-color: var(--text); }
-  .ctl { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; color: var(--muted); }
-  .ctl output { min-width: 4.4em; color: var(--text); font: 600 14px var(--font-mono); white-space: nowrap; }
-  .ctl input { flex: 1; min-height: 36px; margin: 0; accent-color: var(--accent); }
   .snap { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; margin-top: 14px; }
   .snap div { display: grid; gap: 1px; padding: 5px 8px 6px; border-radius: 6px; background: var(--bg-raised); border-top: 3px solid var(--rule-strong); min-width: 0; }
   .snap span { color: var(--muted); font-size: 12px; }
@@ -2301,13 +2200,14 @@ ret
       <button type="button" data-m="nojump" aria-pressed="false">不猜跳转</button>
       <button type="button" data-m="seq" aria-pressed="false">一条做完再下一条</button>
     </div>
-    <div class="run">
-      <button type="button" class="key play">播放</button>
-      <label class="ctl"><span>第</span><output></output><input type="range" min="1" value="9" aria-label="第几拍"></label>
-    </div>
   </div>
   <div class="snap"></div>
   <svg role="img"></svg>
+  <div class="timeline" data-ms="4400">
+    <button type="button" class="play" aria-label="播放"></button>
+    <input type="range" min="1" max="60" step="1" value="9" aria-label="第几拍" />
+    <output></output>
+  </div>
 </section>
 <script>
 const STAGES = ['取指', '译码', '执行', '访存', '写回'];
@@ -2402,39 +2302,15 @@ function draw() {
   svg.setAttribute('aria-label', `${mode === 'seq' ? '一条做完再下一条' : mode === 'nojump' ? '流水线，跳转要等算出目标' : '流水线'}：12 条指令共 ${g.total} 拍；第 ${now} 拍时，${STAGES.map((n, k) => `${n}：${at[k]?.name ?? '空'}`).join('，')}`);
 }
 
-const playKey = root.querySelector('.play');
-const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
-let timer = 0;
-function stop() {
-  clearInterval(timer);
-  timer = 0;
-  playKey.textContent = '播放';
-}
-// 一拍一拍往前走，走到最后一拍停下
-function advance() {
-  const last = Number(slider.max), now = Number(slider.value);
-  slider.value = now >= last ? 1 : now + 1;
-  draw();
-  if (Number(slider.value) >= last) stop();
-}
-playKey.addEventListener('click', () => {
-  if (timer) return stop();
-  if (reduce) return advance();          // 不放动画：点一下走一拍
-  if (Number(slider.value) >= Number(slider.max)) { slider.value = 1; draw(); }
-  playKey.textContent = '暂停';
-  timer = setInterval(advance, Math.max(120, Math.min(420, 7000 / Number(slider.max))));
-});
-
 function setMode(m) {
-  stop();
   mode = m;
   plan = schedule(m);
   slider.max = plan.at(-1).w;
-  if (Number(slider.value) > plan.at(-1).w) slider.value = plan.at(-1).w;
+  root.querySelector('.timeline').dataset.ms = 3000 + 90 * slider.max;
   draw();
 }
 root.querySelectorAll('[data-m]').forEach((b) => b.addEventListener('click', () => setMode(b.dataset.m)));
-slider.addEventListener('input', () => { stop(); draw(); });
+slider.addEventListener('input', draw);
 plan = schedule(mode);
 slider.max = plan.at(-1).w;
 new ResizeObserver(([entry]) => {
@@ -2444,15 +2320,15 @@ new ResizeObserver(([entry]) => {
 </script>
 ```
 
-按“一条做完再下一条”跑要 60 拍，流水线只要 17 拍，CPI 从 5 降到了 1.4。单条指令自己还是走了 5 拍，快在多条指令重叠并行。
+“一条做完再下一条”要 60 拍，流水线只要 17 拍，CPI 从 5 降到了 1.4。单条指令自己还是走了 5 拍，快在多条指令重叠并行。
 
-几条指令挤在流水线上难免相互依赖。第一种是后一条要用的数前一条还没拿到，如图里那条箭头所示：`lw a1` 要到访存那一拍才读出 37，紧跟着的 `addw` 按节奏此时已经该执行了。等它写回寄存器再读太慢，电路会把访存的结果直接**转发**给下一拍的执行阶段；可即便有转发仍差一拍，`addw` 必须原地停顿一拍，这一拍叫**气泡**。
+几条指令挤在流水线上难免互相依赖。一种是后一条要用的数前一条还没拿到，就是图里那条箭头：`lw a1` 要到访存那一拍才读出 37，紧跟着的 `addw` 按节奏此时已经该执行了。等它写回寄存器再读太慢，电路会把访存的结果直接**转发**给下一拍的执行阶段；可即便这样仍差一拍，`addw` 必须原地停顿一拍，这一拍叫**气泡**。
 
-另一种麻烦来自跳转，下一条从哪取指得等这一条算出来才知道。切到“不猜跳转”可以看到，`call` 到译码才明确目标，`ret` 要到执行才知道回哪，后面的指令只能暂停取指，总共拖到 20 拍。
+另一种来自跳转，下一条从哪取指得等这一条算出来才知道。不猜的话，`call` 到译码才明确目标，`ret` 要到执行才知道回哪，后面的指令只能暂停取指，总共拖到 20 拍。
 
-实际 CPU 不会干等，会先猜一个目标地址继续取指。`call` 的目标写在指令里，好猜；`ret` 的返回地址原本在栈上，CPU 专门维护了一小摞最近 `call` 的返回地址，叫**返回地址栈**，遇到 `ret` 就直接从顶上拿一个来猜。
+实际 CPU 会先猜一个目标地址继续取指。`call` 的目标写在指令里，好猜；`ret` 的返回地址在栈上，CPU 专门维护了一小摞最近 `call` 的返回地址，叫**返回地址栈**，遇到 `ret` 就直接从顶上拿一个来猜。
 
-现在的 CPU 流水线深达十几到二十几级，每拍能同时处理多条，还支持乱序执行，前面指令在等内存时，后面没依赖的指令可以先做。我笔记本的大核每拍最多译码 6 条，同时有几百条指令在途，`add` 里那两次互不相干的读内存完全可以一起发出去。
+现在的 CPU 流水线深达十几到二十几级，每拍能同时处理多条，还支持乱序执行，前面的指令在等内存时，后面没依赖的可以先做。我笔记本的大核每拍最多译码 6 条，同时有几百条指令在途，`add` 里那两次互不相干的读内存完全可以一起发出去。
 
 ## 分支：先猜再说
 
@@ -2463,19 +2339,16 @@ for (int i = 0; i < n; i++)
     if (a[i] >= 128) sum += a[i];
 ```
 
-当 `a[i]` 是 0 到 255 之间的随机数时，这个 `if` 大约一半进、一半不进。
+`a[i]` 是 0 到 255 之间的随机数时，这个 `if` 大约一半进、一半不进。
 
-CPU 预测分支的办法是记录历史，看这个 `if` 前几次进没进。最简单的一种预测器是两位饱和计数器，0 和 1 猜不进，2 和 3 猜进；真进了就加 1，没进就减 1，到头就停。停在 0 或 3 时必须连错两次才会改变预测，偶尔一次例外不至于带偏它。
+CPU 预测分支的办法是看历史，这个 `if` 前几次进没进。最简单的预测器是两位饱和计数器，0 和 1 猜不进，2 和 3 猜进；真进了就加 1，没进就减 1，到头就停。停在 0 或 3 时必须连错两次才会改变预测，偶尔一次例外不至于带偏它。
 
 下面是 40 个数的模拟，橙色的会进 `if`，中间折线是计数器状态，落在带底色的上半区域就猜进：
 
-```render html title="上面是两位计数器的模拟；下面的耗时是真跑的"
+```render html title="上面是两位计数器的模拟，下面是实测耗时"
 <style>
   .bp { font-size: 13px; line-height: 1.5; font-variant-ligatures: none; }
   .top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 20px; }
-  .seg { display: flex; gap: 0 18px; }
-  .seg button { min-height: 40px; padding: 4px 0; border: 0; border-bottom: 2px solid var(--rule); background: none; color: var(--muted); font-size: 14px; cursor: pointer; }
-  .seg button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
   .score { color: var(--muted); font-size: 13px; }
   .score b { color: var(--accent-ink); font: 600 15px var(--font-mono); margin: 0 3px; }
   .score i { font: 13px var(--font-mono); font-style: normal; }
@@ -2483,7 +2356,7 @@ CPU 预测分支的办法是记录历史，看这个 `if` 前几次进没进。�
   .bar { fill: var(--rule-strong); }
   .bar.t { fill: var(--accent); opacity: .75; }
   .thr { stroke: var(--text); stroke-width: 1.2; stroke-dasharray: 4 3; }
-  .thr-t { fill: var(--text); font: 11.5px var(--font-mono); }
+  .thr-t { fill: var(--text); font: 11.5px var(--font-mono); paint-order: stroke; stroke: var(--bg); stroke-width: 4px; stroke-linejoin: round; }
   .rl { fill: var(--muted); font-size: 12px; dominant-baseline: central; }
   .ok { fill: var(--rule-strong); }
   .bad { fill: var(--accent-ink); }
@@ -2493,17 +2366,13 @@ CPU 预测分支的办法是记录历史，看这个 `if` 前几次进没进。�
   .cnt { fill: none; stroke: var(--text); stroke-width: 1.8; stroke-linejoin: round; }
   .lv { fill: var(--faint); font: 10.5px var(--font-mono); text-anchor: end; dominant-baseline: central; }
   .now { fill: none; stroke: var(--text); stroke-width: 1.4; }
-  .btn { min-height: 38px; padding: 0 14px; border: 1px solid var(--rule-strong); border-radius: 6px; background: var(--bg-raised); box-shadow: 0 2px 0 var(--rule); color: var(--text); font-size: 13px; cursor: pointer; }
-  .btn:hover { border-color: var(--text); }
   .bench { display: grid; grid-template-columns: max-content minmax(0, 1fr) max-content; gap: 6px 10px; align-items: center; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--rule); }
   .bench > b { grid-column: 1 / -1; min-width: 0; color: var(--muted); font-size: 12.5px; font-weight: 400; overflow-wrap: anywhere; }
   .bench span { color: var(--muted); font-size: 12.5px; }
   .bench .b { height: 12px; border-radius: 2px; background: var(--rule-strong); transition: width .4s cubic-bezier(.22, 1, .36, 1); }
   .bench .b.rand { background: var(--accent); }
   .bench output { font: 600 13px var(--font-mono); text-align: right; }
-  .key { grid-column: 1 / -1; justify-self: start; margin-top: 4px; min-height: 38px; padding: 0 14px; border: 1px solid var(--rule-strong); border-radius: 6px; background: var(--bg-raised); box-shadow: 0 2px 0 var(--rule); color: var(--text); font-size: 13px; cursor: pointer; }
   .key:hover:not(:disabled) { border-color: var(--text); }
-  .key:disabled { cursor: default; opacity: .4; }
 </style>
 <section class="bp" aria-label="分支预测：数据乱序时一半猜错，排好序以后几乎全猜对">
   <div class="top">
@@ -2511,10 +2380,13 @@ CPU 预测分支的办法是记录历史，看这个 `if` 前几次进没进。�
       <button type="button" data-m="rand" aria-pressed="true">乱序</button>
       <button type="button" data-m="sorted" aria-pressed="false">排好序</button>
     </div>
-    <button type="button" class="btn play">走一遍</button>
     <span class="score">猜错<b></b>次 / <i></i></span>
   </div>
   <svg role="img"></svg>
+  <div class="timeline" data-ms="6000">
+    <button type="button" class="play" aria-label="播放"></button>
+    <input type="range" min="0" max="40" step="1" value="40" aria-label="走到第几个数" />
+  </div>
   <div class="bench">
     <b>100 万个 0–255 的数，跑 10 遍（我的笔记本）</b>
     <span>乱序</span><div><div class="b rand"></div></div><output class="rand"></output>
@@ -2527,9 +2399,8 @@ const N = 40;
 // 我的笔记本（Chromium）上同一段循环的耗时，毫秒
 const MINE = { rand: 49, sorted: 7 };
 const root = document.querySelector('.bp'), svg = root.querySelector('svg');
-const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
 let mode = 'rand', width = 0, bench = { ...MINE };
-let t = N, timer = 0;                    // t：已经走过几个数；N 是全部走完
+let t = N;                    // t：已经走过几个数；N 是全部走完
 
 let seed = 7;
 const rand = () => ((seed = (Math.imul(seed, 1103515245) + 12345) >>> 0) >>> 8) & 255;
@@ -2615,19 +2486,9 @@ async function measure() {
 }
 
 // 从第一个数开始，一个一个猜过去
-function play() {
-  clearInterval(timer);
-  if (reduce) { t = N; return draw(); }
-  t = 0;
-  draw();
-  timer = setInterval(() => {
-    t++;
-    draw();
-    if (t >= N) clearInterval(timer);
-  }, 150);
-}
-root.querySelectorAll('[data-m]').forEach((b) => b.addEventListener('click', () => { clearInterval(timer); t = N; mode = b.dataset.m; draw(); }));
-root.querySelector('.play').addEventListener('click', play);
+root.querySelectorAll('[data-m]').forEach((b) => b.addEventListener('click', () => { mode = b.dataset.m; draw(); }));
+const range = root.querySelector('input');
+range.addEventListener('input', () => { t = Number(range.value); draw(); });
 root.querySelector('.key').addEventListener('click', measure);
 new ResizeObserver(([entry]) => {
   const w = Math.floor(entry.contentRect.width);
@@ -2636,27 +2497,25 @@ new ResizeObserver(([entry]) => {
 </script>
 ```
 
-乱序时，40 次判断猜错了 19 次，和抛硬币差不多，因为计数器只能跟着前几次结果走，而下一个随机数与前面无关。排好序以后，前半段一直不进，后半段一直进，计数器贴着底部走完前半程，只在分界处错 2 次，之后稳在顶部走到结束。
+乱序时，40 次判断猜错了 19 次，和抛硬币差不多，下一个随机数与前面无关，历史帮不上忙。排好序以后，前半段一直不进，后半段一直进，只在分界处错 2 次。
 
 猜错的代价是把流水线里顺着错误预测取进来的指令全部作废，再从正确地址重新取指。真跑 100 万个数、10 遍，乱序耗时 49 毫秒，排好序只要 7 毫秒，算下来每猜错一次多花 8 纳秒左右，丢掉十几个周期。
 
-真实的硬件预测器比两位计数器聪明得多，能记住很长的历史并识别重复模式。我做这个实验时一开始写了个有 bug 的随机数生成器，结果生成的数每 419 个循环一次，测出来乱序和排好序跑得一样快，预测器把这 419 次的规律全学下来了。
+真实的硬件预测器能记住很长的历史并识别重复模式。我做这个实验时一开始写了个有 bug 的随机数生成器，生成的数每 419 个循环一次，结果乱序和排好序跑得一样快，预测器把这 419 次的规律全学下来了。
 
-另一条思路是干脆不跳转。GCC 开 `-O2` 编译这段 C 代码时，会把 `if` 变成一条条件传送指令 `cmovge`，两种结果都备好再按条件选一个。没有分支自然就没有预测失败，乱序和排好序一样快。浏览器的 JavaScript 引擎有时也会这么优化，所以在你的设备上跑未必能看出差距。
+另一条思路是干脆不跳转。GCC 开 `-O2` 编译这段代码时，会把 `if` 变成一条条件传送指令 `cmovge`，两种结果都备好再按条件选一个。没有分支自然就没有预测失败，乱序和排好序一样快。浏览器的 JavaScript 引擎有时也会这么优化，所以在你的设备上未必能看出差距。
 
 ## 回到这 5 个字节
 
-现在把 `add(&x, &y)` 的执行从头串一遍。
+现在把 `add(&x, &y)` 从头串一遍。
 
-`call` 还没彻底执行完，预测器就猜到了要跳去 `0x5555555551b0`。取指从 L1 指令缓存拿到 `8b 06 03 07 c3`，译码器拆成四条微操作，分别是两次读内存、一次加法和一次返回。
+`call` 还没执行完，预测器就猜到了要跳去 `0x5555555551b0`。取指从 L1 指令缓存拿到 `8b 06 03 07 c3`，译码器拆成四条微操作，两次读内存、一次加法和一次返回。
 
-两次读内存互不依赖，会一起发射出去。`x` 和 `y` 刚被 `main` 写进栈里又落在同一个缓存行，基本还留在 L1 中，大概 5 拍就能回来；查 TLB 和查 L1 同时发起，不多花时间。
+两次读内存互不依赖，会一起发出去。`x` 和 `y` 刚被 `main` 写进栈里，又落在同一个缓存行，基本还在 L1 中，大概 5 拍就能回来；查 TLB 和查 L1 同时进行，不多花时间。
 
-两个数一到位，超前进位加法器在一拍之内就能算完，信号穿过十来级门得出 64，顺带更新 CF、OF 等标志，在下一个时钟沿锁存进 `eax`。
+两个数一到，超前进位加法器在一拍之内就能算完，得出 64，顺带更新 CF、OF 等标志，在下一个时钟沿锁存进 `eax`。
 
-`ret` 该回哪，返回地址栈早就猜好了，CPU 这时已经在推进 `main` 里的下一条指令。整趟 `add` 只花几纳秒，大头都花在等 L1 上。
-
-要是 `x` 碰巧不在缓存里，光去主存等它回来就要一两百纳秒，够这颗 CPU 做上千次加法了。
+`ret` 该回哪，返回地址栈早就猜好了，CPU 这时已经在推进 `main` 里的下一条指令。整趟 `add` 只花几纳秒，大头都花在等 L1 上。要是 `x` 碰巧不在缓存里，光去主存等它回来就要一两百纳秒，够这颗 CPU 做上千次加法了。
 
 ## 参考资料
 

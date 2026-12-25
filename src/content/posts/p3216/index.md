@@ -2,23 +2,23 @@
 title: "P3216 题解：数字拼接也能用矩阵快速幂"
 description: "把 1 到 $n$ 拼起来再取模。$n$ 太大，就按位数分段用矩阵快速幂。"
 pubDate: 2024-11-11T23:47:00+08:00
-updatedDate: 2026-10-20
+updatedDate: 2026-12-26
 tags: ["题解", "矩阵快速幂", "C++"]
 ---
 
-[题目链接](https://www.luogu.com.cn/problem/P3216)。把 $1,2,\ldots,n$ 依次拼起来，求这个大整数模 $m$ 的余数。
+[题目链接](https://www.luogu.com.cn/problem/P3216)。把 $1,2,\ldots,n$ 依次拼成一个大数，求它模 $m$ 的余数。
 
-拼上一个 $k$ 位数，就是原结果乘 $10^k$ 再加它，全程可以取模。$n$ 很大时，再用矩阵快速幂跳过逐个拼接。
-
-## 状态里为什么还要放当前数字
-
-记拼到 $i$ 的结果为 $a_i$，若 $i$ 有 $k$ 位，则
+拼上一个 $k$ 位数 $i$，就是原结果乘 $10^k$ 再加 $i$：
 
 $$
 a_i=10^k a_{i-1}+i.
 $$
 
-只有 $a_i$ 还不够，因为加上的 $i$ 每次也在变化。把当前数字一起放进状态，再补一个常数 $1$，就能表达“加一”：
+$n$ 最大到 $10^{18}$，逐个拼来不及，要用矩阵快速幂一次跳过一大段。
+
+## 状态里为什么还要放当前数字
+
+每次加上的 $i$ 自己也在变，只有 $a_i$ 推不出下一步。把当前数字和常数 $1$ 一起放进状态，“加一”也就能用矩阵表示了：
 
 $$
 \begin{pmatrix}a_{i-1}&i-1&1\end{pmatrix}
@@ -30,73 +30,61 @@ $$
 =\begin{pmatrix}a_i&i&1\end{pmatrix}.
 $$
 
+比如 123 后面拼上 4：
+
 ```render html
 <style>
-  .concat-lab { --selected: #386f9b; padding-block: 8px; }
-  :root[data-theme="dark"] .concat-lab { --selected: #8ebce2; }
-  .concat-instruction { margin: 0 0 22px; color: var(--muted); font-size: 13px; }
-  .concat-product { display: grid; grid-template-columns: minmax(0, 1fr) 20px minmax(0, 1.1fr) 20px minmax(0, 1fr); gap: 10px; align-items: center; }
-  .concat-vector { display: grid; grid-template-columns: 1.5fr 1fr 1fr; gap: 3px; text-align: center; }
-  .concat-vector small { color: var(--muted); font-size: 12px; }
-  .concat-vector b { display: grid; place-items: center; min-height: 44px; border-block: 1px solid var(--rule-strong); font: 15px var(--font-mono); }
-  .concat-matrix { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-inline: 1px solid var(--rule-strong); padding-inline: 4px; }
-  .concat-matrix span { display: grid; place-items: center; min-height: 40px; font: 15px var(--font-mono); }
-  .concat-matrix .on { background: color-mix(in srgb, var(--selected) 12%, transparent); color: var(--selected); }
-  .concat-result button { min-height: 44px; border: 0; border-bottom: 2px solid transparent; border-top: 1px solid var(--rule-strong); border-radius: 0; padding: 0; background: none; font: 15px var(--font-mono); cursor: pointer; }
-  .concat-result button[aria-pressed="true"] { color: var(--selected); border-bottom-color: var(--selected); }
-  .concat-operator { text-align: center; color: var(--muted); font-size: 20px; }
-  .concat-equation { display: block; margin-top: 26px; text-align: center; font-size: 16px; line-height: 1.9; }
-  .concat-equation small { display: block; color: var(--muted); font-size: 13px; }
-  @media(max-width:600px) {
-    .concat-product { grid-template-columns: minmax(0, 1fr) 20px minmax(0, 1fr); gap: 10px 6px; }
-    .concat-result { grid-column: 1 / -1; width: min(280px, 100%); justify-self: center; }
-    .concat-equals { grid-column: 1 / -1; }
-    .concat-vector { grid-template-columns: 1.3fr 1fr 1fr; }
-    .concat-vector b, .concat-matrix span, .concat-result button { font-size: 14px; }
+  .cat { max-width: 600px; margin-inline: auto; font: 16px/1.5 var(--font-mono); text-align: center; }
+  .product { display: grid; grid-template-columns: minmax(0, 1.2fr) auto minmax(0, 1fr) auto minmax(0, 1.2fr); gap: 0 14px; align-items: center; }
+  .product > span { color: var(--faint); font-family: var(--font-sans); }
+  .vec, .mat { position: relative; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .vec > *, .mat > * { display: grid; place-items: center; height: 40px; }
+  .mat { border-inline: 1px solid var(--rule-strong); }
+  .mat::before, .new::before { content: ""; position: absolute; inset: 0 auto 0 0; width: calc(100% / 3); border-radius: 4px; background: var(--accent-soft); translate: calc(var(--j) * 100%) 0; transition: translate 360ms var(--ease-smooth); }
+  .mat > * { position: relative; }
+  .new button { position: relative; padding: 0; border: 0; background: none; cursor: pointer; transition: color var(--dur-base); }
+  .new button:hover, .new button[aria-pressed="true"] { color: var(--accent-ink); }
+  .cat output { display: block; margin-top: 18px; font-size: 14px; }
+  @media (max-width: 480px) {
+    .cat { font-size: 14px; }
+    .product { gap: 0 8px; }
   }
 </style>
-<section class="concat-lab" aria-label="点选结果项，查看矩阵对应列怎样计算状态">
-  <p class="concat-instruction">123 后拼上 4。点选结果项，查看对应的矩阵列。</p>
-  <div class="concat-product"><div class="concat-vector concat-input"></div><span class="concat-operator">$\times$</span><div class="concat-matrix"></div><span class="concat-operator concat-equals">$=$</span><div class="concat-vector concat-result"></div></div>
-  <output class="concat-equation" aria-live="polite"></output>
+<section class="cat" aria-label="结果的每一项，由左边的向量和矩阵里对应的一列相乘得到" style="--j: 0">
+  <div class="product">
+    <div class="vec"><b>123</b><b>3</b><b>1</b></div><span>×</span>
+    <div class="mat"><i>10</i><i>0</i><i>0</i><i>1</i><i>1</i><i>0</i><i>1</i><i>1</i><i>1</i></div><span>=</span>
+    <div class="vec new"><button type="button">1234</button><button type="button">4</button><button type="button">1</button></div>
+  </div>
+  <output aria-live="polite"></output>
 </section>
+<style>.cat :is(b, i) { font-style: normal; font-weight: 400; }</style>
 <script>
-  const input = document.querySelector('.concat-input'), matrix = document.querySelector('.concat-matrix'), result = document.querySelector('.concat-result');
-  let column = 0;
-  const next = 4;
-  function draw() {
-    const shift = 10, previous = 3, output=[123*shift+next,next,1];
-    const entries=[[shift,0,0],[1,1,0],[1,1,1]];
-    input.innerHTML=['$a$','$i$','$1$'].map(label=>`<small>${label}</small>`).join('')+[123,previous,1].map(value=>`<b>${value}</b>`).join('');
-    matrix.innerHTML=entries.map(row=>row.map((value,j)=>`<span class="${j===column?'on':''}">${value}</span>`).join('')).join('');
-    result.innerHTML=['新 $a$','新 $i$','$1$'].map(label=>`<small>${label}</small>`).join('')+output.map((value,j)=>`<button type="button" data-column="${j}" aria-pressed="${j===column}" aria-label="查看${['新拼接值','下一个数字','常数项'][j]}的计算">${value}</button>`).join('');
-    const equations=[`$123 \\times ${shift} + ${previous} \\times 1 + 1 \\times 1 = ${output[0]}$`,`$${previous} \\times 1 + 1 \\times 1 = ${next}$`,'$1 \\times 1 = 1$'];
-    const notes=['先腾出位数，再加上 $i + 1$','把 $i$ 也放进状态，下一次才知道该拼哪个数','保留常数 $1$，才能表达“加一”'];
-    document.querySelector('output').innerHTML=`${equations[column]}<small>${notes[column]}</small>`;
-    result.querySelectorAll('button').forEach(button=>button.addEventListener('click',()=>{column=Number(button.dataset.column);draw();result.querySelector(`[data-column="${column}"]`).focus({preventScroll:true});}));
-  }
-  draw();
+const root = document.querySelector('.cat'), out = root.querySelector('output'), buttons = root.querySelectorAll('button');
+const sums = ['123 × 10 + 3 × 1 + 1 × 1 = 1234', '123 × 0 + 3 × 1 + 1 × 1 = 4', '123 × 0 + 3 × 0 + 1 × 1 = 1'];
+const pick = (j) => {
+  root.style.setProperty('--j', j);
+  out.textContent = sums[j];
+  buttons.forEach((b, i) => b.setAttribute('aria-pressed', String(i === j)));
+};
+buttons.forEach((b, j) => ['pointerenter', 'focus', 'click'].forEach((type) => b.addEventListener(type, () => pick(j))));
+pick(0);
 </script>
 ```
 
 ## 同一位数的数字，用同一个矩阵
 
-同一位数段内 $T_k$ 不变，连续拼接 $t$ 个数，就右乘 $T_k^t$。例如拼到 $13$：
+位数不变，$T_k$ 就不变，连续拼 $t$ 个数等于右乘 $T_k^t$。比如拼到 13，是 9 个一位数加 4 个两位数：
 
 $$
 (0,0,1)\,T_1^9\,T_2^4.
 $$
 
-从状态 $(0,0,1)$ 出发，按顺序处理每一段。一般地，$k$ 位数这一段从 $10^{k-1}$ 到 $\min(n,10^k-1)$，两端都包含，所以次数是“右端点 − 左端点 + 1”。
-
-处理完后，状态第一项就是答案。
+$k$ 位数这一段从 $10^{k-1}$ 到 $\min(n,10^k-1)$，按顺序一段段乘过去，最后状态的第一项就是答案。
 
 ## 代码
 
-下面给出独立实现，按题目的 $n\le10^{18}$、$m\le10^9$ 使用 64 位整数。`lo * 10` 用无符号 64 位保存，避免在最后一组计算 $10^{19}$ 时超出有符号范围。
-
-<details>
-<summary>展开完整实现（输入 n 和 m）</summary>
+处理最后一段时，`lo * 10` 会到 $10^{19}$，超出有符号 64 位的范围，所以用无符号的。
 
 ```cpp
 #include <algorithm>
@@ -142,6 +130,4 @@ int main() {
 }
 ```
 
-</details>
-
-每段对固定的 $3\times3$ 矩阵做快速幂，保守计总时间 $O(\log^2 n)$、额外空间 $O(1)$。可以用 $n=9,10,13$ 对照逐个拼接，检查跨位数边界和最后一段的长度。
+每段做一次快速幂，总时间 $O(\log^2 n)$。

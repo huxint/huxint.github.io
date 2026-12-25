@@ -1,8 +1,8 @@
 ---
 title: "C++ 的变量都住在哪"
-description: "结合 Linux 下的实测结果，看看 C++ 局部变量、动态分配对象和全局变量分别放在内存哪里、什么时候销毁，以及 delete 后 RSS 为什么未必下降。"
+description: "局部变量、new 出来的对象和全局变量各在内存的哪里，什么时候销毁，delete 之后 RSS 又为什么不一定下降。"
 pubDate: 2026-09-09T10:00:00+08:00
-updatedDate: 2026-10-23
+updatedDate: 2026-12-26
 tags: ["C++", "操作系统", "计算机基础"]
 ---
 
@@ -13,11 +13,11 @@ std::printf("%zu\n", sizeof(values));
 
 这段代码跑完会输出 `24`。
 
-一百万个 `int` 要占 400 万字节，但 `sizeof(values)` 只给出了 24。因为 `std::vector` 对象本身只存了三个指针，分别指向元素起点、已用位置末尾和已分配空间的末尾，真正存放数据的 400 万字节则在另一块单独申请的内存里。
+一百万个 `int` 要占 400 万字节，`sizeof(values)` 却只有 24。因为 `std::vector` 对象本身只存了三个指针，分别指向元素起点、已用位置末尾和已分配空间的末尾，那 400 万字节在另一块单独申请的内存里。
 
-所以讨论“`values` 在栈上还是堆上”时，通常混进了两件事。`values` 这个局部对象在栈上，而它管理的元素在动态分配的内存里，两者并不冲突。
+所以“`values` 在栈上还是堆上”问的其实是两件事。`values` 这个局部对象在栈上，它管理的元素在动态分配的内存里。
 
-C++ 标准里并没有规定“栈”和“堆”，它定义的是**存储期**，用来说明一个对象从什么时候开始存在、到什么时候结束：
+C++ 标准里没有“栈”和“堆”，它定义的是**存储期**，说明一个对象从什么时候开始存在、到什么时候结束：
 
 | 存储期 | 对应变量 | 生命周期 | Linux 上通常在 |
 | --- | --- | --- | --- |
@@ -26,7 +26,7 @@ C++ 标准里并没有规定“栈”和“堆”，它定义的是**存储期**
 | 动态 | `new` 出来的对象 | 直到 `delete` | 堆，大块走单独映射 |
 | 线程 | `thread_local` 变量 | 所在线程运行期间 | 每个线程各一份 |
 
-最右边一列只是具体实现，并非标准强制要求。编译器可以把局部变量放进寄存器，甚至直接优化掉。下面讨论的都是变量确实落到内存里的情况，测试环境是 Linux x86-64、glibc 2.44，编译器为 GCC 16 和 Clang 23。
+最右边一列只是具体实现，标准没有强制要求。编译器可以把局部变量放进寄存器，甚至直接优化掉。下面讨论的都是变量确实落到内存里的情况，环境是 Linux x86-64、glibc 2.44，编译器为 GCC 16 和 Clang 23。
 
 ## 一次运行，看看它们各落在哪
 
@@ -49,12 +49,11 @@ void work() {
 }
 ```
 
-按虚拟地址从高到低排出来如下：
+按虚拟地址从高到低排出来：
 
-```render html title="一次真实运行的地址；每次运行高位都会变"
+```render html title="一次真实运行的地址"
 <style>
-  .amap { --dyn: #356f9b; position: relative; font-size: 13px; line-height: 1.45; font-variant-ligatures: none; }
-  :root[data-theme="dark"] .amap { --dyn: #95bfdc; }
+  .amap { --dyn: var(--blue); position: relative; font-size: 13px; line-height: 1.45; font-variant-ligatures: none; }
   .edge { margin: 0 0 6px; color: var(--faint); font-size: 11px; }
   .edge:last-of-type { margin: 6px 0 0; }
   .band { display: grid; grid-template-columns: 8.4em minmax(0, 1fr); gap: 4px 14px; align-items: start; margin-right: 46px; padding: 9px 12px; border-left: 3px solid var(--tone); background: color-mix(in srgb, var(--tone) 7%, transparent); }
@@ -145,22 +144,21 @@ document.fonts.ready.then(draw);
 </script>
 ```
 
-最上面高地址处是栈区，`count`、`values`、`one`、`text` 四个局部变量挨得很近，地址前后只差几十个字节。看右侧连线会发现，后三个变量自身只是指向别处的句柄或指针，`values` 管理的 400 万字节在下面的匿名映射里，`one` 指向 `[heap]` 里的那个 `int`，`text` 则指向只读数据段里的 `"hello"`。
+最上面高地址处是栈，`count`、`values`、`one`、`text` 四个局部变量挨得很近，地址前后只差几十个字节。后三个变量自身只是指向别处的句柄或指针，`values` 管理的 400 万字节在下面的匿名映射里，`one` 指向 `[heap]` 里的那个 `int`，`text` 则指向只读数据段里的 `"hello"`。
 
-`values` 的元素没有放进 `[heap]`，而是单独占了一块匿名映射。glibc 的 `malloc` 默认有个 128 KiB 的阈值，超过这个大小的申请会直接通过 `mmap` 向内核要一块独立内存，释放时也直接归还内核，只有小块分配才会从 `[heap]` 里切。
+`values` 的元素没有放进 `[heap]`，单独占了一块匿名映射。glibc 的 `malloc` 默认有个 128 KiB 的阈值，超过这个大小的申请会直接通过 `mmap` 向内核要一块独立内存，释放时也直接归还内核，只有小块分配才从 `[heap]` 里切。
 
-最下面低地址处是可执行程序本身，按权限分成几个段，`r-x` 是可读可执行的代码段 `.text`，`r--` 是存放字符串字面量的只读数据段 `.rodata`，`rw-` 则是可读写的全局数据区。虽然 `calls` 写在函数里，但它是静态存储期，所以和全局变量排在了一起。其中 `counter` 在 `.data`，`zeroed` 和 `calls` 在 `.bss`，两者的区别后面再对比。
+最下面低地址处是可执行程序本身，按权限分成几个段，`r-x` 是可读可执行的代码段 `.text`，`r--` 是存放字符串字面量的只读数据段 `.rodata`，`rw-` 是可读写的全局数据区。`calls` 虽然写在函数里，但它是静态存储期，所以和全局变量排在了一起。`counter` 在 `.data`，`zeroed` 和 `calls` 在 `.bss`，两者的区别后面再对比。
 
-中间还有几大片未映射的空隙，堆和程序之间隔了快 1 GiB，堆和匿名映射之间隔了 42 TiB。这些都只是虚拟地址编号，没有映射就不占物理内存。x86-64 上单个进程有 128 TiB 的用户态地址空间，这个程序实际映射出来的加起来才 11 MiB。多跑几次的话，每个地址的高位都会变，这是 ASLR 随机化布局的效果，但各段的相对顺序不变。
+中间还有几大片空隙，堆和程序之间隔了快 1 GiB，堆和匿名映射之间隔了 42 TiB。这些只是虚拟地址编号，没有映射就不占物理内存。x86-64 上单个进程有 128 TiB 的用户态地址空间，这个程序实际映射出来的加起来才 11 MiB。多跑几次，每个地址的高位都会变，这是 ASLR 随机化布局的效果，各段的相对顺序不变。
 
 ## 跟着两次调用走一遍
 
-把 `work` 简化一点，连续调用两次，一步步看栈帧和动态内存的变化：
+把 `work` 简化一点，连续调用两次，栈帧和动态内存是这样变化的：
 
 ```render html title="地址来自一次真实运行（GCC -O0）"
 <style>
-  .run { --dyn: #356f9b; font-size: 13px; line-height: 1.45; font-variant-ligatures: none; }
-  :root[data-theme="dark"] .run { --dyn: #95bfdc; }
+  .run { --dyn: var(--blue); font-size: 13px; line-height: 1.45; font-variant-ligatures: none; }
   .run-body { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: 16px 22px; }
   .code { min-width: 0; margin: 0; padding: 8px 0; overflow-x: auto; border-radius: 6px; background: var(--bg-sunken); font: 12.5px/1.75 var(--font-mono); }
   .code div { display: flex; padding-right: 8px; border-left: 3px solid transparent; white-space: pre; }
@@ -196,12 +194,8 @@ document.fonts.ready.then(draw);
   .wire { position: absolute; top: 0; left: 0; overflow: visible; pointer-events: none; }
   .wire path { fill: none; stroke: var(--dyn); stroke-width: 1.6; }
   .wire .tip { fill: var(--dyn); stroke: none; }
-  .foot { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 6px 12px; align-items: center; margin-top: 12px; }
-  .key { min-width: 44px; min-height: 38px; padding: 0 12px; border: 1px solid var(--rule-strong); border-radius: 6px; background: var(--bg-raised); box-shadow: 0 2px 0 var(--rule); color: var(--text); font-size: 13px; cursor: pointer; }
-  .key:disabled { cursor: default; opacity: .4; }
-  .say { grid-column: 1 / -1; min-height: 1.45em; margin: 0; color: var(--text); }
+  .say { min-height: 1.45em; margin: 12px 0 0; color: var(--text); }
   .say small { margin-right: 8px; color: var(--faint); font: 11px var(--font-mono); }
-  .foot input { width: 100%; min-height: 30px; margin: 0; accent-color: var(--accent); }
   @media (max-width: 600px) {
     .run-body { grid-template-columns: 1fr; }
     .code { --indent: 2ch; font-size: 11.5px; }
@@ -223,11 +217,10 @@ document.fonts.ready.then(draw);
       <svg class="wire" aria-hidden="true"></svg>
     </div>
   </div>
-  <div class="foot">
-    <p class="say" aria-live="polite"></p>
-    <button class="key prev" type="button" aria-label="上一步">‹</button>
-    <input type="range" min="0" value="0" aria-label="执行到第几步"/>
-    <button class="key next" type="button" aria-label="下一步">›</button>
+  <p class="say" aria-live="polite"></p>
+  <div class="timeline" data-ms="15000">
+    <button type="button" class="play" aria-label="播放"></button>
+    <input type="range" min="0" max="1" step="1" value="0" aria-label="执行到第几步" />
   </div>
 </section>
 <script>
@@ -258,7 +251,7 @@ const steps = [
 
 const root = document.querySelector('.run');
 const code = root.querySelector('.code'), wire = root.querySelector('.wire'), mem = root.querySelector('.mem');
-const slider = root.querySelector('input'), prev = root.querySelector('.prev'), next = root.querySelector('.next');
+const slider = root.querySelector('input');
 let step = 0;
 slider.max = steps.length - 1;
 
@@ -287,9 +280,6 @@ function render(animate) {
   root.querySelector('.statics').innerHTML = slot('calls', String(state.calls));
   root.querySelector('.say').innerHTML = `<small>${step + 1}/${steps.length}</small>${say}`;
   if (animate && state.hot) root.querySelector(`[data-slot="${state.hot}"]`)?.classList.add('hot');
-  slider.value = step;
-  prev.disabled = step === 0;
-  next.disabled = step === steps.length - 1;
   drawWire();
 }
 
@@ -311,8 +301,6 @@ function go(to) {
   step = Math.max(0, Math.min(steps.length - 1, to));
   render(true);
 }
-prev.addEventListener('click', () => go(step - 1));
-next.addEventListener('click', () => go(step + 1));
 slider.addEventListener('input', () => go(Number(slider.value)));
 new ResizeObserver(drawWire).observe(mem);
 render(false);
@@ -323,13 +311,13 @@ render(false);
 
 执行到 `static int calls = 0;` 这一行时，运行时什么也不做。`calls` 在程序启动前就已经是 0 了，因此可以跨调用持续累加。
 
-`values` 自身在栈帧里，元素数组在堆上。函数返回前会先调用 `values` 的析构函数，把元素内存还给分配器，之后栈帧才弹出。这就是 **RAII**，把资源的释放绑定到拥有它的对象上，对象销毁时资源随之回收，即便中途抛异常触发栈展开也一样。
+`values` 自身在栈帧里，元素数组在堆上。函数返回前会先调用 `values` 的析构函数，把元素内存还给分配器，之后栈帧才弹出。这就是 **RAII**，把资源的释放绑定到拥有它的对象上，对象销毁时资源随之回收，中途抛异常触发栈展开也一样。
 
-第二次调用时，栈帧和元素块都落在了和第一次一模一样的地址上。这并不意外，栈本来就是同一片空间反复复用，堆分配器通常也会优先把刚回收的空闲块分给下一次请求。
+第二次调用时，栈帧和元素块都落在了和第一次一模一样的地址上。栈本来就是同一片空间反复复用，堆分配器通常也会优先把刚回收的空闲块分给下一次请求。
 
 ## 栈：快，但小
 
-栈虽然快，但只能严格按后进先出使用，而且容量有限。Linux 主线程的栈默认上限是 8 MiB（`ulimit -s` 为 8192），新线程默认也是 8 MiB。在函数里定义一个 300 万个 `int` 的局部数组要占 12 MB，运行就会直接触发段错误：
+栈只能严格按后进先出使用，而且容量有限。Linux 主线程的栈默认上限是 8 MiB（`ulimit -s` 为 8192），新线程默认也是 8 MiB。在函数里定义一个 300 万个 `int` 的局部数组要占 12 MB，一运行就是段错误：
 
 ```cpp
 int main() {
@@ -339,11 +327,11 @@ int main() {
 }
 ```
 
-不管用 GCC 还是 Clang，开不开优化跑起来都会崩。换成 `std::vector<int> a(3'000'000);` 就没问题了，栈上只留 24 字节的管理对象，真正的元素数组放进了动态存储区。
+不管用 GCC 还是 Clang，开不开优化都会崩。换成 `std::vector<int> a(3'000'000);` 就没问题了，栈上只留 24 字节的管理对象，真正的元素数组放进了动态存储区。
 
-动态存储解决的就是栈应付不了的三类情况：数据太大容易爆栈，容量要到运行时才知道，或者对象的生命周期跟函数调用顺序对不上（比如按 A、B、C 创建，却要按 B、A、C 销毁，或者需要活得比创建它的函数更久）。
+栈应付不了的有三类情况：数据太大容易爆栈，容量要到运行时才知道，或者对象的生命周期跟函数调用顺序对不上（比如按 A、B、C 创建，却要按 B、A、C 销毁，或者需要活得比创建它的函数更久）。这时就要用动态存储。
 
-顺带澄清两个常见误解。用堆内存并不意味着一定要手动释放，`std::vector` 和 `std::unique_ptr` 会在析构时替你处理；另外，栈比堆快主要快在分配和释放上，内存拿到手之后，读写速度主要看缓存命中情况。
+用堆内存不等于一定要手动释放，`std::vector` 和 `std::unique_ptr` 会在析构时替你处理。栈比堆快，也主要快在分配和释放上，内存拿到手之后，读写速度主要看缓存命中情况。
 
 ## 字节还在，对象已经没了
 
@@ -368,9 +356,9 @@ int main() {
 | Clang -O0 | `42`，然后是 `32571`，每次运行第二个数都不一样 |
 | Clang -O2 | 两个看不出规律的大数，比如 `1460311720`、`1460310976` |
 
-Clang `-O0` 的结果最有意思，第一次打印竟然读出了 `42`。顺着下面这几步就能看出原因：
+Clang `-O0` 的结果最有意思，第一次打印竟然读出了 `42`。它的栈是这样变化的：
 
-```render html title="Clang -O0 的一次真实运行；为了拿到地址，程序末尾多打印了一行"
+```render html title="Clang -O0 的一次真实运行"
 <style>
   .dang { --bad: #a0524c; font-size: 13px; line-height: 1.45; font-variant-ligatures: none; }
   :root[data-theme="dark"] .dang { --bad: #d7948e; }
@@ -406,12 +394,8 @@ Clang `-O0` 的结果最有意思，第一次打印竟然读出了 `42`。顺着
   .hot { animation: hot .9s ease-out; }
   @keyframes hot { from { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 45%, transparent); } to { box-shadow: 0 0 0 3px transparent; } }
   @media (prefers-reduced-motion: reduce) { .hot { animation: none; } }
-  .foot { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 6px 12px; align-items: center; margin-top: 12px; }
-  .say { grid-column: 1 / -1; min-height: 1.45em; margin: 0; color: var(--text); }
+  .say { min-height: 1.45em; margin: 12px 0 0; color: var(--text); }
   .say small { margin-right: 8px; color: var(--faint); font: 11px var(--font-mono); }
-  .key { min-width: 44px; min-height: 38px; padding: 0 12px; border: 1px solid var(--rule-strong); border-radius: 6px; background: var(--bg-raised); box-shadow: 0 2px 0 var(--rule); color: var(--text); font-size: 13px; cursor: pointer; }
-  .key:disabled { cursor: default; opacity: .4; }
-  .foot input { width: 100%; min-height: 30px; margin: 0; accent-color: var(--accent); }
   @media (max-width: 600px) {
     .dang-body { grid-template-columns: 1fr; }
     .code { --indent: 2ch; font-size: 11.5px; }
@@ -428,11 +412,10 @@ Clang `-O0` 的结果最有意思，第一次打印竟然读出了 `42`。顺着
       <svg class="wire" aria-hidden="true"></svg>
     </div>
   </div>
-  <div class="foot">
-    <p class="say" aria-live="polite"></p>
-    <button class="key prev" type="button" aria-label="上一步">‹</button>
-    <input type="range" min="0" value="0" aria-label="执行到第几步"/>
-    <button class="key next" type="button" aria-label="下一步">›</button>
+  <p class="say" aria-live="polite"></p>
+  <div class="timeline" data-ms="9000">
+    <button type="button" class="play" aria-label="播放"></button>
+    <input type="range" min="0" max="1" step="1" value="0" aria-label="执行到第几步" />
   </div>
 </section>
 <script>
@@ -458,7 +441,7 @@ const owners = { idle: ['idle', '还没用到'], bad: ['', 'bad'], ghost: ['ghos
 
 const root = document.querySelector('.dang');
 const code = root.querySelector('.code'), mem = root.querySelector('.mem'), wire = root.querySelector('.wire');
-const slider = root.querySelector('input'), prev = root.querySelector('.prev'), next = root.querySelector('.next');
+const slider = root.querySelector('input');
 let step = 0;
 slider.max = steps.length - 1;
 
@@ -479,9 +462,6 @@ function render(animate) {
   root.querySelector('pre').textContent = (state.out || []).join('\n');
   root.querySelector('.say').innerHTML = `<small>${step + 1}/${steps.length}</small>${say}`;
   if (animate && state.hot) root.querySelector(`[data-slot="${state.hot}"]`)?.classList.add('hot');
-  slider.value = step;
-  prev.disabled = step === 0;
-  next.disabled = step === steps.length - 1;
   drawWire(state);
 }
 
@@ -500,19 +480,17 @@ function go(to) {
   step = Math.max(0, Math.min(steps.length - 1, to));
   render(true);
 }
-prev.addEventListener('click', () => go(step - 1));
-next.addEventListener('click', () => go(step + 1));
 slider.addEventListener('input', () => go(Number(slider.value)));
 new ResizeObserver(() => drawWire()).observe(mem);
 render(false);
 </script>
 ```
 
-`bad` 返回后仅仅退回了栈顶指针，并没有清零 `value` 原来那 4 个字节，所以 `42` 还留在栈上。第一次调用 `printf` 之前，程序先算好了参数 `*p`，正好把残留的旧值读了出来。可 `printf` 一进入就在刚回收的那片栈空间上建立自己的栈帧，把原来那几个字节覆写掉了，第二次再读 `*p` 时，拿到的就变成了 `printf` 留在栈上的某个指针的高 32 位。
+`bad` 返回只是退回了栈顶指针，并没有清零 `value` 原来那 4 个字节，所以 `42` 还留在栈上。第一次调用 `printf` 之前，程序先算好了参数 `*p`，正好把残留的旧值读了出来。可 `printf` 一进入就在刚回收的那片栈空间上建立自己的栈帧，把那几个字节覆写掉了，第二次再读 `*p` 时，拿到的就是 `printf` 留在栈上的某个指针的高 32 位。
 
 GCC 的处理更干脆，它在编译时就检查出函数返回了局部变量地址，给出警告的同时直接把返回值改成了空指针，让第一次解引用立刻崩溃。对排错来说，这种当场暴露的做法反而最好。
 
-这三种结果在标准眼里全都是“合法”的。未定义行为的意思是标准不再兜底，编译器怎么处理都行。偶尔还能读出 `42`，只说明那块内存碰巧还没被别的函数覆写。
+这几种结果在标准眼里全都是“合法”的。未定义行为的意思是标准不再兜底，编译器怎么处理都行。偶尔还能读出 `42`，只说明那块内存碰巧还没被别的函数覆写。
 
 ## static 和 const 管的不是一回事
 
@@ -525,9 +503,9 @@ int a[25'000'000];        // 没写初值，进 .bss
 int b[25'000'000] = {1};  // 有初值，进 .data
 ```
 
-分别编译成一个可执行文件，前者只有 15,808 字节，后者却有 100,015,824 字节。`.data` 必须把 1 亿字节的初值原样写进可执行文件，而 `.bss` 只在文件里记一条信息说明“需要 1 亿字节全零区域”，程序装载时由内核映射清零的物理页。标准规定静态存储期的对象先做零初始化，全局的 `int n;` 必然是 0，`.bss` 就是这一规则在文件格式上的落地；函数里的普通局部变量 `int n;` 则没有这个保证，值是不确定的。
+分别编译成一个可执行文件，前者只有 15,808 字节，后者有 100,015,824 字节。`.data` 必须把 1 亿字节的初值原样写进可执行文件，`.bss` 只在文件里记一条“需要 1 亿字节全零区域”，程序装载时由内核映射清零的物理页。标准规定静态存储期的对象先做零初始化，全局的 `int n;` 必然是 0，`.bss` 就是这一规则在文件格式上的落地；函数里的普通局部变量 `int n;` 则没有这个保证，值是不确定的。
 
-`const` 管的是能不能通过这个名字去修改，并不决定变量存在哪里。函数里的 `const int x = 3;` 照样是栈上的自动变量。字符串字面量则是另外一回事，它在语言层面本身就是静态存储期，通常被放进只读段里：
+`const` 管的是能不能通过这个名字去修改，并不决定变量存在哪里。函数里的 `const int x = 3;` 照样是栈上的自动变量。字符串字面量是另外一回事，它本身就是静态存储期，通常被放进只读段里：
 
 ```cpp
 const char* p = "hello";        // p 在栈上，"hello" 在只读段
@@ -536,29 +514,23 @@ a[0] = 'H';                     // 改的是副本，没问题
 const_cast<char*>(p)[0] = 'H';  // 写只读页，段错误
 ```
 
-最后一行用 `const_cast` 强行去掉了 `const`，编译虽然能过，但运行时往 `r--` 权限的内存页写入，内核会直接发段错误信号。
+最后一行用 `const_cast` 强行去掉了 `const`，编译能过，但运行时往 `r--` 权限的内存页写入，内核会直接发段错误信号。
 
 ## delete 之后，RSS 为什么不降
 
-调用 `delete` 之后再去看 `top` 的 RES 列（也就是 RSS，进程实际占用的物理内存），数字常常纹丝不动。碰到这种情况，未必是内存泄漏。
+调用 `delete` 之后再去看 `top` 的 RES 列（也就是 RSS，进程实际占用的物理内存），数字常常纹丝不动。这未必是内存泄漏。
 
-因为程序和内核之间隔着一层分配器。`delete` 只是把块还给了 glibc 的 `malloc`，而分配器往内核归还内存必须按页来（一页 4 KiB），并且要一整页全空了才还得掉。
+程序和内核之间隔着一层分配器。`delete` 只是把块还给了 glibc 的 `malloc`，而分配器往内核归还内存必须按页来（一页 4 KiB），并且要一整页全空了才还得掉。
 
-实测一下，连续 `new` 一百万个 100 字节的块并全部写入数据，再按三种顺序分别释放掉其中一半：
+连续 `new` 一百万个 100 字节的块并全部写入数据，再按三种顺序分别释放掉其中一半：
 
-```render html title="示意：一页画了 8 个块（实际一页能放 36 个）；RSS 按实测值换算"
+```render html title="一页只画了 8 个块，实际能放 36 个"
 <style>
-  .heap { --dyn: #356f9b; font-size: 13px; line-height: 1.45; font-variant-ligatures: none; }
-  :root[data-theme="dark"] .heap { --dyn: #95bfdc; }
+  .heap { --dyn: var(--blue); font-size: 13px; line-height: 1.45; font-variant-ligatures: none; }
   .ops { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; margin-bottom: 14px; }
-  .seg { display: flex; align-items: center; gap: 16px; }
   .seg > span { color: var(--muted); font-size: 12px; }
-  .seg button { min-height: 40px; padding: 4px 0; border: 0; border-bottom: 2px solid var(--rule); background: none; color: var(--muted); font-size: 14px; cursor: pointer; }
-  .seg button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
   .keys { display: flex; gap: 8px; margin-left: auto; }
-  .key { min-height: 38px; padding: 0 12px; border: 1px solid var(--rule-strong); border-radius: 6px; background: var(--bg-raised); box-shadow: 0 2px 0 var(--rule); color: var(--text); font: 12.5px var(--font-mono); cursor: pointer; }
   .key.plain { font-family: var(--font-sans); }
-  .key:disabled { cursor: default; opacity: .4; }
   .strip { position: relative; display: grid; grid-template-columns: repeat(24, minmax(0, 1fr)); gap: 3px; padding-top: 22px; }
   .page { display: grid; gap: 2px; padding: 2px; border: 1px solid var(--rule-strong); border-radius: 2px; transition: opacity .3s, border-color .3s; }
   .page i { height: 11px; border-radius: 1px; background: var(--dyn); transition: background .25s, box-shadow .25s; }
@@ -689,7 +661,7 @@ render();
 
 释放之前 RSS 是 118 MiB。三种做法还回去的字节数完全一样，都是 53.5 MiB，结果却差了一截。
 
-隔一个释放一个时，每一页上都留着存活的块，一页也腾不空，连 `malloc_trim(0)` 也无能为力。释放前一半虽然腾出了空页，但它们夹在堆的底部，`free` 只会顺手收缩堆顶，中间的空页得等调用 `malloc_trim(0)` 才会逐页还给内核。释放后一半时，空出来的正好是堆顶，堆当场就缩回去了。
+隔一个释放一个时，每一页上都留着存活的块，一页也腾不空，连 `malloc_trim(0)` 也无能为力。释放前一半虽然腾出了空页，但它们夹在堆的底部，`free` 只会顺手收缩堆顶，中间的空页得等调用 `malloc_trim(0)` 才会还给内核。释放后一半时，空出来的正好是堆顶，堆当场就缩回去了。
 
 大块内存走的是另一条路。`new char[100'000'000]` 单独占一块 `mmap` 映射，`delete[]` 时直接 `munmap` 解除，实测 RSS 从 3.7 MiB 涨到 99.3 MiB，释放后马上回到 3.9 MiB。
 
@@ -704,7 +676,7 @@ render();
 | 单个对象要独立存活、转交所有权 | `std::unique_ptr` | 拥有者可以移动，负责销毁 |
 | 多次调用之间保留状态 | 全局变量或局部 `static` | 存储一直在，多线程下要考虑共享 |
 
-写代码时先想清楚谁拥有这份数据、它需要活多久，放哪儿自然就定了。不过即使存对了地方，也要留心指针失效，比如 `std::vector` 扩容时会把元素整体搬到新内存里，之前拿到的 `data()` 指针照样会悬空。
+想清楚谁拥有这份数据、它需要活多久，放哪儿自然就定了。不过即使存对了地方，也要留心指针失效，比如 `std::vector` 扩容时会把元素整体搬到新内存里，之前拿到的 `data()` 指针照样会悬空。
 
 ## 参考资料
 

@@ -1,7 +1,7 @@
 import { changeView } from './change-view';
 
-// Editorial reading ruler, vernier chapter spine, proportional chapter minimap,
-// and mobile floating bookmark drawer.
+// The contents: which section is being read, and jumps that land on their
+// heading. The mark beside the current entry is placed by the styles.
 
 const RING_CIRCUMFERENCE = 2 * Math.PI * 7.5;
 
@@ -9,17 +9,6 @@ interface TocEntry {
   link: HTMLAnchorElement;
   id: string;
   sectionId: string;
-  inSidebar: boolean;
-}
-
-interface ChapterSpan {
-  id: string;
-  num: string;
-  text: string;
-  top: number;
-  bottom: number;
-  segment: HTMLButtonElement | null;
-  fill: HTMLElement | null;
 }
 
 export function initArticleToc(onFirstMeasure?: () => () => void): void {
@@ -36,81 +25,35 @@ export function initArticleToc(onFirstMeasure?: () => () => void): void {
 
   const sidebar = document.querySelector<HTMLElement>('[data-toc]');
   const scrollBox = sidebar?.querySelector<HTMLElement>('[data-toc-scroll]');
-  const list = sidebar?.querySelector<HTMLElement>('[data-toc-list]');
-  const track = sidebar?.querySelector<HTMLElement>('[data-toc-track]');
-  const indicator = sidebar?.querySelector<HTMLElement>('[data-toc-indicator]');
-  const telemetry = sidebar?.querySelector<HTMLElement>('[data-toc-telemetry]');
-  const toggleAll = sidebar?.querySelector<HTMLButtonElement>(
-    '[data-toc-toggle-all]',
-  );
-
   const mobileToc =
     document.querySelector<HTMLDetailsElement>('[data-mobile-toc]');
   const fab = document.querySelector<HTMLButtonElement>('[data-toc-fab]');
   const fabRing = fab?.querySelector<SVGCircleElement>('[data-toc-fab-ring]');
-  const fabNum = fab?.querySelector<HTMLElement>('[data-toc-fab-num]');
   const fabTitle = fab?.querySelector<HTMLElement>('[data-toc-fab-title]');
-  const fabPct = fab?.querySelector<HTMLElement>('[data-toc-fab-pct]');
   const sheet = document.querySelector<HTMLDialogElement>('[data-toc-sheet]');
   const sheetBody = sheet?.querySelector<HTMLElement>('[data-toc-sheet-body]');
-  const sheetTelemetry = sheet?.querySelector<HTMLElement>(
-    '[data-toc-sheet-telemetry]',
-  );
   const footer = document.querySelector<HTMLElement>('.post-footer');
 
-  const toEntry = (link: HTMLAnchorElement, inSidebar: boolean): TocEntry => ({
+  const toEntry = (link: HTMLAnchorElement): TocEntry => ({
     link,
     id: decodeURIComponent(link.hash.slice(1)),
-    sectionId:
-      link.dataset.tocSection ?? decodeURIComponent(link.hash.slice(1)),
-    inSidebar,
+    sectionId: link.dataset.tocSection!,
   });
-
   const entries: TocEntry[] = [
     ...document.querySelectorAll<HTMLAnchorElement>('[data-toc-link]'),
-  ].map((link) => toEntry(link, Boolean(sidebar?.contains(link))));
-
-  const headingIds = [...new Set(entries.map(({ id }) => id))];
-  const headings = headingIds
-    .map((id) => document.getElementById(id))
-    .filter((el): el is HTMLElement => el !== null);
-  const headingTextById = new Map(
-    entries.map(({ id, link }) => [id, link.textContent?.trim() ?? '']),
-  );
-
-  const chapterGroups = [
+  ].map(toEntry);
+  const groups = [
     ...document.querySelectorAll<HTMLElement>('[data-toc-group]'),
   ];
-  const sidebarGroups = sidebar
-    ? [...sidebar.querySelectorAll<HTMLElement>('[data-toc-group]')]
-    : [];
-  const chapters: ChapterSpan[] = sidebarGroups.map((group, index) => {
-    const id = group.dataset.tocGroup!;
-    const segment =
-      sidebar?.querySelector<HTMLButtonElement>(
-        `[data-toc-seg="${CSS.escape(id)}"]`,
-      ) ?? null;
-    return {
-      id,
-      num: String(index + 1).padStart(2, '0'),
-      text: headingTextById.get(id) ?? '',
-      top: 0,
-      bottom: 1,
-      segment,
-      fill: segment?.querySelector<HTMLElement>('.toc-seg-fill') ?? null,
-    };
-  });
-  const chapterIndexById = new Map(
-    chapters.map((chapter, index) => [chapter.id, index]),
-  );
-  const sidebarLinkById = new Map<string, HTMLAnchorElement>();
+  // The sidebar comes first in the page, so these are its links.
   const entryById = new Map<string, TocEntry>();
-  for (const entry of entries) {
+  for (const entry of entries)
     if (!entryById.has(entry.id)) entryById.set(entry.id, entry);
-    if (entry.inSidebar) sidebarLinkById.set(entry.id, entry.link);
-  }
+
+  const headings = [...entryById.keys()]
+    .map((id) => document.getElementById(id))
+    .filter((el): el is HTMLElement => el !== null);
   const headingTops = new Float64Array(headings.length);
-  const sidebarMetrics = new Map<string, { y: number; h: number }>();
 
   if (fabRing) {
     fabRing.style.strokeDasharray = `${RING_CIRCUMFERENCE}`;
@@ -122,7 +65,6 @@ export function initArticleToc(onFirstMeasure?: () => () => void): void {
   let articleTop = 0;
   let articleHeight = 1;
   let articleBottom = 1;
-  let trackHeight = 1;
   let mobileTocBottom = -1;
   let footerTop = Infinity;
   // The heading the reader asked for. It stays highlighted and in place until
@@ -131,27 +73,17 @@ export function initArticleToc(onFirstMeasure?: () => () => void): void {
     | { heading: HTMLElement; goal?: number; rest: number; y: number }
     | undefined;
   let glideFrame = 0;
-  let keepInViewFrame = 0;
-  let autofoldTimer = 0;
+  let keepInViewTimer = 0;
   let activeId: string | undefined;
   let activeSectionId: string | undefined;
   let pendingFrame = false;
   let layoutDirty = true;
-  let sidebarDirty = true;
   let sidebarVisible = false;
   let fabVisible = false;
   let proseBlocks: Element[] | undefined;
   let lastFabShown: boolean | undefined;
-  let sheetPopulated = false;
-  let lastTelemetry = '';
-  let lastFabPct = '';
   let lastFabDash = '';
-  let lastSidebarScrolled: boolean | undefined;
-  let lastIndicatorId: string | undefined;
-  let lastTrailScale = '';
-  const lastChapterFills = new Array<string>(chapters.length).fill('');
-  const lastSegmentStates = new Array<string>(chapters.length).fill('');
-  const lastFlexWeights = new Array<string>(chapters.length).fill('');
+  let sheetPopulated = false;
   let firstMeasure = onFirstMeasure;
 
   function readScrollInset(): number {
@@ -159,24 +91,6 @@ export function initArticleToc(onFirstMeasure?: () => () => void): void {
       getComputedStyle(document.documentElement).scrollPaddingTop,
     );
     return Number.isFinite(parsed) ? parsed : 84;
-  }
-
-  function readSidebarMetrics(): void {
-    sidebarMetrics.clear();
-    if (!list) return;
-    const listRect = list.getBoundingClientRect();
-    trackHeight = Math.max(1, listRect.height - 12);
-    for (const [id, link] of sidebarLinkById) {
-      const rect = link.getBoundingClientRect();
-      if (rect.height) {
-        sidebarMetrics.set(id, {
-          y: rect.top - listRect.top,
-          h: Math.max(16, rect.height),
-        });
-      }
-    }
-    lastIndicatorId = undefined;
-    lastTrailScale = '';
   }
 
   function readScrollFades(): [boolean, boolean] {
@@ -187,30 +101,13 @@ export function initArticleToc(onFirstMeasure?: () => () => void): void {
     ];
   }
 
-  function applyScrollFades(hasTop: boolean, hasBottom: boolean): void {
-    if (!scrollBox) return;
-    scrollBox.classList.toggle('has-top-fade', hasTop);
-    scrollBox.classList.toggle('has-bottom-fade', hasBottom);
-  }
-
-  function updateScrollFades(): void {
-    const [hasTop, hasBottom] = readScrollFades();
-    applyScrollFades(hasTop, hasBottom);
-  }
-
-  function syncFabHeading(): void {
-    if (!fabNum || !fabTitle || !activeId) return;
-    const activeSectionIdx =
-      activeSectionId !== undefined
-        ? (chapterIndexById.get(activeSectionId) ?? 0)
-        : 0;
-    const chapter = chapters[activeSectionIdx];
-    if (chapter) fabNum.textContent = chapter.num;
-    fabTitle.textContent = headingTextById.get(activeId) ?? chapter?.text ?? '';
+  function applyScrollFades([top, bottom]: [boolean, boolean]): void {
+    scrollBox?.classList.toggle('has-top-fade', top);
+    scrollBox?.classList.toggle('has-bottom-fade', bottom);
   }
 
   // Strictly separate layout reads from style writes so a single layout pass suffices.
-  function measureChapters(): void {
+  function measure(): void {
     layoutDirty = false;
     if (insetDirty) {
       scrollInset = readScrollInset();
@@ -221,13 +118,9 @@ export function initArticleToc(onFirstMeasure?: () => () => void): void {
     articleTop = articleRect.top + scrollY;
     articleHeight = articleRect.height;
     articleBottom = articleRect.bottom + scrollY;
-
-    const topById = new Map<string, number>();
-    for (let i = 0; i < headings.length; i++) {
-      const top = headings[i].getBoundingClientRect().top + scrollY;
-      headingTops[i] = top;
-      topById.set(headings[i].id, top);
-    }
+    headings.forEach((heading, index) => {
+      headingTops[index] = heading.getBoundingClientRect().top + scrollY;
+    });
 
     mobileTocBottom =
       mobileToc && mobileToc.offsetParent !== null
@@ -236,147 +129,37 @@ export function initArticleToc(onFirstMeasure?: () => () => void): void {
     footerTop = footer
       ? footer.getBoundingClientRect().top + scrollY
       : Infinity;
-
-    const nextSidebarVisible = Boolean(
-      sidebar && sidebar.offsetParent !== null,
-    );
-    const nextFabVisible = mobileTocBottom >= 0 && Boolean(fab);
-    if (nextSidebarVisible && (sidebarDirty || !sidebarVisible)) {
-      readSidebarMetrics();
-      sidebarDirty = false;
-    }
-
-    const [hasTopFade, hasBottomFade] = nextSidebarVisible
-      ? readScrollFades()
-      : [false, false];
-
+    sidebarVisible = Boolean(sidebar && sidebar.offsetParent !== null);
+    fabVisible = mobileTocBottom >= 0 && Boolean(fab);
+    const fades = readScrollFades();
     const commitFirst = firstMeasure?.();
     firstMeasure = undefined;
 
-    const sidebarBecameVisible = nextSidebarVisible && !sidebarVisible;
-    const fabBecameVisible = nextFabVisible && !fabVisible;
-    sidebarVisible = nextSidebarVisible;
-    fabVisible = nextFabVisible;
-
     // Write phase after all geometry reads finish.
-    if (sidebarBecameVisible) lastTelemetry = '';
-    if (fabBecameVisible) {
-      lastFabPct = '';
-      lastFabDash = '';
-      syncFabHeading();
-    }
-
-    if (chapters.length) {
-      for (let i = 0; i < chapters.length; i++) {
-        chapters[i].top = topById.get(chapters[i].id) ?? articleTop;
-      }
-      let totalHeight = 0;
-      for (let i = 0; i < chapters.length; i++) {
-        const nextTop =
-          i + 1 < chapters.length ? chapters[i + 1].top : articleBottom;
-        chapters[i].bottom = Math.max(chapters[i].top + 120, nextTop);
-        totalHeight += chapters[i].bottom - chapters[i].top;
-      }
-      if (sidebarVisible) {
-        for (let i = 0; i < chapters.length; i++) {
-          const chapter = chapters[i];
-          if (!chapter.segment) continue;
-          const weight = Math.max(
-            0.04,
-            (chapter.bottom - chapter.top) / Math.max(1, totalHeight),
-          ).toFixed(2);
-          if (weight !== lastFlexWeights[i]) {
-            lastFlexWeights[i] = weight;
-            chapter.segment.style.flexGrow = weight;
-          }
-        }
-      }
-    }
-
-    if (sidebarVisible) applyScrollFades(hasTopFade, hasBottomFade);
-
+    if (sidebarVisible) applyScrollFades(fades);
     commitFirst?.();
   }
 
-  function positionIndicator(
-    targetId: string | undefined,
-    chapterFraction: number,
-  ): void {
-    if (!indicator || !targetId) return;
-    const metrics = sidebarMetrics.get(targetId);
-    if (!metrics) return;
-    if (lastIndicatorId !== targetId) {
-      lastIndicatorId = targetId;
-      indicator.style.transform = `translateY(${metrics.y.toFixed(1)}px)`;
-      indicator.style.height = `${metrics.h.toFixed(1)}px`;
-      indicator.style.opacity = '1';
-    }
-    if (track) {
-      const ratio = Math.min(
-        1,
-        Math.max(
-          0,
-          (metrics.y + metrics.h * chapterFraction - 6) / trackHeight,
-        ),
-      );
-      const scale = ratio.toFixed(4);
-      if (scale !== lastTrailScale) {
-        lastTrailScale = scale;
-        track.style.transform = `scaleY(${scale})`;
-      }
-    }
-  }
-
-  function computeKeepInViewTop(
-    targetLink: HTMLAnchorElement,
-  ): number | undefined {
-    if (!scrollBox || scrollBox.scrollHeight <= scrollBox.clientHeight + 2)
-      return undefined;
-    const boxRect = scrollBox.getBoundingClientRect();
-    const linkRect = targetLink.getBoundingClientRect();
+  // Brings the current entry back when the list has scrolled it out of sight.
+  function keepInView(): void {
+    keepInViewTimer = 0;
+    const link = activeId ? entryById.get(activeId)?.link : undefined;
+    if (!sidebarVisible || !scrollBox || !link) return;
+    applyScrollFades(readScrollFades());
+    const box = scrollBox.getBoundingClientRect();
+    const entry = link.getBoundingClientRect();
     const margin = 48;
-    if (
-      linkRect.top < boxRect.top + margin ||
-      linkRect.bottom > boxRect.bottom - margin
-    ) {
-      return Math.max(
-        0,
-        scrollBox.scrollTop +
-          (linkRect.top - boxRect.top) -
-          (boxRect.height - linkRect.height) * 0.42,
-      );
-    }
-    return undefined;
-  }
-
-  function scrollActiveIntoView(targetTop: number | undefined): void {
-    if (targetTop === undefined || !scrollBox) return;
+    if (entry.top >= box.top + margin && entry.bottom <= box.bottom - margin)
+      return;
     scrollBox.scrollTo({
-      top: targetTop,
+      top:
+        scrollBox.scrollTop +
+        (entry.top - box.top) -
+        (box.height - entry.height) * 0.42,
       behavior: matchMedia('(prefers-reduced-motion: reduce)').matches
         ? 'instant'
         : 'smooth',
     });
-  }
-
-  function scheduleAutofoldSettle(scrollIntoView: boolean): void {
-    window.clearTimeout(autofoldTimer);
-    cancelAnimationFrame(keepInViewFrame);
-    keepInViewFrame = 0;
-    autofoldTimer = window.setTimeout(() => {
-      autofoldTimer = 0;
-      if (!sidebarVisible) return;
-      readSidebarMetrics();
-      const [hasTop, hasBottom] = readScrollFades();
-      const currentLink =
-        scrollIntoView && activeId ? sidebarLinkById.get(activeId) : undefined;
-      const targetTop = currentLink
-        ? computeKeepInViewTop(currentLink)
-        : undefined;
-      positionIndicator(activeId, 0.5);
-      applyScrollFades(hasTop, hasBottom);
-      scrollActiveIntoView(targetTop);
-    }, 230);
   }
 
   function updateFabVisibility(show: boolean): void {
@@ -387,105 +170,45 @@ export function initArticleToc(onFirstMeasure?: () => () => void): void {
     fab.tabIndex = show ? 0 : -1;
   }
 
-  function syncGroupStates(
-    groups: Iterable<HTMLElement>,
-    activeSectionIdx: number,
-  ): void {
-    for (const group of groups) {
-      const gid = group.dataset.tocGroup!;
-      const idx = chapterIndexById.get(gid) ?? 0;
-      const nextState =
-        idx < activeSectionIdx
-          ? 'read'
-          : idx === activeSectionIdx
-            ? 'active'
-            : 'upcoming';
-      if (group.dataset.state !== nextState) group.dataset.state = nextState;
-    }
-  }
-
   function populateSheet(): void {
-    if (sheetPopulated || !sheetBody || !mobileToc) return;
-    const source = mobileToc.querySelector('.mobile-toc-list');
-    if (!source) return;
+    const source = mobileToc?.querySelector('.mobile-toc-list');
+    if (sheetPopulated || !sheetBody || !source) return;
     sheetPopulated = true;
     const clone = source.cloneNode(true) as HTMLElement;
     sheetBody.replaceChildren(clone);
-
-    const activeSectionIdx =
-      activeSectionId !== undefined
-        ? (chapterIndexById.get(activeSectionId) ?? 0)
-        : 0;
-    const clonedGroups = [
-      ...clone.querySelectorAll<HTMLElement>('[data-toc-group]'),
-    ];
-    syncGroupStates(clonedGroups, activeSectionIdx);
-    chapterGroups.push(...clonedGroups);
-
-    for (const link of clone.querySelectorAll<HTMLAnchorElement>(
-      '[data-toc-link]',
-    )) {
-      const entry = toEntry(link, false);
-      if (entry.id === activeId) link.setAttribute('aria-current', 'location');
-      else link.removeAttribute('aria-current');
-      entries.push(entry);
-    }
+    entries.push(
+      ...[...clone.querySelectorAll<HTMLAnchorElement>('[data-toc-link]')].map(
+        toEntry,
+      ),
+    );
   }
 
-  function activateToc(currentId: string | undefined): void {
-    if (currentId === activeId) return;
-    activeId = currentId;
+  function activateToc(id: string | undefined): void {
+    if (id === activeId) return;
+    activeId = id;
+    const entry = id ? entryById.get(id) : undefined;
+    const sectionChanged = entry?.sectionId !== activeSectionId;
+    activeSectionId = entry?.sectionId;
 
-    const matched = currentId ? entryById.get(currentId) : undefined;
-    const nextSectionId = matched?.sectionId ?? chapters[0]?.id;
-    const sectionChanged = nextSectionId !== activeSectionId;
-    activeSectionId = nextSectionId;
-    const activeSectionIdx =
-      nextSectionId !== undefined
-        ? (chapterIndexById.get(nextSectionId) ?? 0)
-        : 0;
-
-    let activeSidebarLink: HTMLAnchorElement | undefined;
-    for (const entry of entries) {
-      const isCurrent = entry.id === currentId;
-      if (isCurrent) {
-        entry.link.setAttribute('aria-current', 'location');
-        if (entry.inSidebar) activeSidebarLink = entry.link;
-      } else {
-        entry.link.removeAttribute('aria-current');
-      }
+    for (const { link, id: entryId } of entries) {
+      if (entryId === id) link.setAttribute('aria-current', 'location');
+      else link.removeAttribute('aria-current');
     }
+    if (sectionChanged)
+      for (const group of groups)
+        group.classList.toggle(
+          'is-active',
+          group.dataset.tocGroup === activeSectionId,
+        );
+    if (fabTitle && entry) fabTitle.textContent = entry.link.textContent;
 
-    syncGroupStates(chapterGroups, activeSectionIdx);
-
-    if (fabVisible) syncFabHeading();
-
-    if (activeSidebarLink && sidebarVisible) {
-      if (
-        sectionChanged &&
-        sidebar?.dataset.tocAutofold === 'true' &&
-        sidebar.dataset.tocExpanded !== 'true'
-      ) {
-        // Re-measure indicator once the CSS accordion transition finishes.
-        scheduleAutofoldSettle(true);
-      } else if (!autofoldTimer) {
-        // Defer scrollBox measurement to the next frame so it never forces
-        // a synchronous reflow right after aria-current / dataset writes.
-        cancelAnimationFrame(keepInViewFrame);
-        keepInViewFrame = requestAnimationFrame(() => {
-          keepInViewFrame = 0;
-          const currentLink = activeId
-            ? sidebarLinkById.get(activeId)
-            : undefined;
-          if (currentLink)
-            scrollActiveIntoView(computeKeepInViewTop(currentLink));
-        });
-      }
-    }
+    // Once the section that opened has reached its height.
+    clearTimeout(keepInViewTimer);
+    keepInViewTimer = window.setTimeout(keepInView, sectionChanged ? 300 : 0);
   }
 
   function updateReadingPosition(): void {
-    if (layoutDirty) measureChapters();
+    if (layoutDirty) measure();
 
     const y = scrollY;
     const distance = Math.max(1, articleHeight - innerHeight + scrollInset);
@@ -497,11 +220,10 @@ export function initArticleToc(onFirstMeasure?: () => () => void): void {
 
     if (headings.length) {
       const cursorY = y + scrollInset + 16;
-      const reachedEnd = articleBottom - y <= innerHeight;
       let currentId = headings[0].id;
       if (held && entryById.has(held.heading.id)) {
         currentId = held.heading.id;
-      } else if (reachedEnd) {
+      } else if (articleBottom - y <= innerHeight) {
         currentId = headings.at(-1)!.id;
       } else {
         for (let i = 0; i < headings.length; i++) {
@@ -511,78 +233,15 @@ export function initArticleToc(onFirstMeasure?: () => () => void): void {
       }
       activateToc(currentId);
 
-      const activeSectionIdx =
-        activeSectionId !== undefined
-          ? (chapterIndexById.get(activeSectionId) ?? 0)
-          : 0;
-      const pct = Math.round(fraction * 100);
-      const numLabel = `${String(activeSectionIdx + 1).padStart(2, '0')}/${String(chapters.length).padStart(2, '0')} · ${pct}%`;
-      if (numLabel !== lastTelemetry) {
-        lastTelemetry = numLabel;
-        if (sidebarVisible && telemetry) telemetry.textContent = numLabel;
-        if (sheet?.open && sheetTelemetry)
-          sheetTelemetry.textContent = numLabel;
-      }
-
       if (fabVisible) {
-        const fabPctLabel = `${pct}%`;
-        if (fabPct && fabPctLabel !== lastFabPct) {
-          lastFabPct = fabPctLabel;
-          fabPct.textContent = fabPctLabel;
-        }
-        if (fabRing) {
-          const dash = (RING_CIRCUMFERENCE * (1 - fraction)).toFixed(2);
-          if (dash !== lastFabDash) {
-            lastFabDash = dash;
-            fabRing.style.strokeDashoffset = dash;
-          }
+        const dash = (RING_CIRCUMFERENCE * (1 - fraction)).toFixed(2);
+        if (fabRing && dash !== lastFabDash) {
+          lastFabDash = dash;
+          fabRing.style.strokeDashoffset = dash;
         }
         updateFabVisibility(
           y > mobileTocBottom - scrollInset && y + innerHeight <= footerTop,
         );
-      }
-
-      if (sidebarVisible) {
-        const isScrolled = y > 320;
-        if (sidebar && isScrolled !== lastSidebarScrolled) {
-          lastSidebarScrolled = isScrolled;
-          sidebar.classList.toggle('is-scrolled', isScrolled);
-        }
-
-        // Update proportional chapter minimap fills and live spine progress.
-        let activeChapterProgress = 0;
-        for (let i = 0; i < chapters.length; i++) {
-          const chapter = chapters[i];
-          let fill = 0;
-          if (reachedEnd || i < activeSectionIdx) fill = 1;
-          else if (i === activeSectionIdx) {
-            fill = Math.min(
-              1,
-              Math.max(
-                0.08,
-                (cursorY - chapter.top) / (chapter.bottom - chapter.top),
-              ),
-            );
-            activeChapterProgress = fill;
-          }
-          const fillValue = fill.toFixed(3);
-          if (chapter.fill && fillValue !== lastChapterFills[i]) {
-            lastChapterFills[i] = fillValue;
-            chapter.fill.style.transform = `scaleX(${fillValue})`;
-          }
-          const segState =
-            i < activeSectionIdx
-              ? 'read'
-              : i === activeSectionIdx
-                ? 'active'
-                : 'upcoming';
-          if (chapter.segment && segState !== lastSegmentStates[i]) {
-            lastSegmentStates[i] = segState;
-            chapter.segment.dataset.state = segState;
-          }
-        }
-
-        positionIndicator(activeId, activeChapterProgress);
       }
     }
 
@@ -749,8 +408,6 @@ export function initArticleToc(onFirstMeasure?: () => () => void): void {
   function openSheet(): void {
     if (!sheet || sheet.open) return;
     populateSheet();
-    if (sheetTelemetry && lastTelemetry)
-      sheetTelemetry.textContent = lastTelemetry;
     window.clearTimeout(sheetCloseTimer);
     sheetClosing = false;
     sheet.classList.remove('is-closing');
@@ -782,56 +439,10 @@ export function initArticleToc(onFirstMeasure?: () => () => void): void {
   mobileToc?.addEventListener('click', handleTocLinkClick);
   sheetBody?.addEventListener('click', handleTocLinkClick);
 
-  // Delegate proportional chapter minimap interactions.
-  const tocMap = sidebar?.querySelector<HTMLElement>('[data-toc-map]');
-  if (tocMap && sidebar) {
-    const groupById = new Map(
-      sidebarGroups.map((group) => [group.dataset.tocGroup!, group]),
-    );
-    let peekedGroup: HTMLElement | undefined;
-    tocMap.addEventListener('click', (event) => {
-      const seg = (event.target as Element | null)?.closest<HTMLButtonElement>(
-        '[data-toc-seg]',
-      );
-      const id = seg?.dataset.tocSeg;
-      if (id) jumpTo(id, `#${encodeURIComponent(id)}`);
-    });
-    tocMap.addEventListener('pointerover', (event) => {
-      const seg = (event.target as Element | null)?.closest<HTMLButtonElement>(
-        '[data-toc-seg]',
-      );
-      const next = seg?.dataset.tocSeg
-        ? groupById.get(seg.dataset.tocSeg)
-        : undefined;
-      if (next === peekedGroup) return;
-      peekedGroup?.classList.remove('is-peeked');
-      peekedGroup = next;
-      peekedGroup?.classList.add('is-peeked');
-    });
-    tocMap.addEventListener('pointerleave', () => {
-      peekedGroup?.classList.remove('is-peeked');
-      peekedGroup = undefined;
-    });
-  }
-
-  // Expand / collapse all nested H3 branches on long articles.
-  toggleAll?.addEventListener('click', () => {
-    const expanded = sidebar?.dataset.tocExpanded === 'true';
-    if (!sidebar) return;
-    sidebar.dataset.tocExpanded = expanded ? 'false' : 'true';
-    toggleAll.setAttribute('aria-pressed', String(!expanded));
-    toggleAll.textContent = expanded ? '展开全部' : '仅看当前';
-    scheduleAutofoldSettle(false);
-  });
-
-  // Mobile floating bookmark pill + bottom sheet drawer.
   fab?.addEventListener('click', openSheet);
   sheet
     ?.querySelector('[data-toc-sheet-close]')
     ?.addEventListener('click', closeSheet);
-  sheet
-    ?.querySelector('[data-toc-sheet-top]')
-    ?.addEventListener('click', () => closeSheet());
   sheet?.addEventListener('click', (event) => {
     if (event.target === sheet) closeSheet();
   });
@@ -846,13 +457,16 @@ export function initArticleToc(onFirstMeasure?: () => () => void): void {
     document.documentElement.classList.remove('dialog-open');
   });
 
-  scrollBox?.addEventListener('scroll', updateScrollFades, { passive: true });
+  scrollBox?.addEventListener(
+    'scroll',
+    () => applyScrollFades(readScrollFades()),
+    { passive: true },
+  );
   // Defer first layout read to the animation frame so script evaluation never blocks DCL.
   scheduleReadingPosition();
   if (document.fonts.status !== 'loaded') {
     void document.fonts.ready.then(() => {
       layoutDirty = true;
-      sidebarDirty = true;
       scheduleReadingPosition();
     });
   }
@@ -878,7 +492,6 @@ export function initArticleToc(onFirstMeasure?: () => () => void): void {
     () => {
       insetDirty = true;
       layoutDirty = true;
-      sidebarDirty = true;
       scheduleReadingPosition();
     },
     { passive: true },
@@ -886,7 +499,6 @@ export function initArticleToc(onFirstMeasure?: () => () => void): void {
   window.addEventListener('pageshow', (event) => {
     if (!event.persisted) return;
     layoutDirty = true;
-    sidebarDirty = true;
     scheduleReadingPosition();
   });
   // Links in the text travel the same way. The browser still follows them, for

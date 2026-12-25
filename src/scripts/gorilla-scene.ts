@@ -91,7 +91,6 @@ export async function mountGorilla(element: HTMLElement): Promise<void> {
 
   const canvas = element.querySelector<HTMLCanvasElement>('canvas')!;
   const poster = element.querySelector<HTMLImageElement>('.gorilla-poster')!;
-  const controls = element.querySelector<HTMLElement>('.gorilla-controls')!;
   const motionButton = element.querySelector<HTMLButtonElement>(
     '[data-gorilla-motion]',
   )!;
@@ -301,7 +300,7 @@ export async function mountGorilla(element: HTMLElement): Promise<void> {
     canvas.hidden = !ready;
     canvas.tabIndex = ready ? 0 : -1;
     poster.hidden = ready;
-    controls.hidden = !ready;
+    motionButton.hidden = !ready;
   }
 
   let lastWidth = 0;
@@ -414,12 +413,6 @@ export async function mountGorilla(element: HTMLElement): Promise<void> {
     draw();
   });
 
-  element
-    .querySelector('[data-gorilla-greet]')!
-    .addEventListener('click', greet);
-  element
-    .querySelector('[data-gorilla-reset]')!
-    .addEventListener('click', resetView);
   motionButton.addEventListener('click', () => {
     applyMotion(!motionEnabled);
   });

@@ -1,8 +1,8 @@
 ---
 title: "互联网是怎么连起来的"
-description: "从两台电脑间的一根网线出发，顺着每一层遇到的新问题，看看交换机、IP、路由、TCP、DNS 和 HTTPS 怎么把整个互联网拼起来。"
+description: "从两台电脑之间的一根网线开始，每多解决一个问题，就多出一层：交换机、IP、路由、TCP、DNS 和 HTTPS。"
 pubDate: 2026-10-24
-updatedDate: 2026-11-11
+updatedDate: 2026-12-26
 tags: ["计算机网络", "计算机基础"]
 ---
 
@@ -26,50 +26,41 @@ traceroute to www.example.com (203.0.113.10), 30 hops max, 60 byte packets
 13  203.0.113.10  185.1 ms
 ```
 
-每一行是路上的一台路由器，后面是发包过去再返回的往返时间。第 8 跳到第 9 跳突然多了 145 毫秒，因为数据包正是在这里跨过了太平洋。
+每一行是路上的一台路由器，后面是一来一回的时间。第 8 跳到第 9 跳多了 145 毫秒，数据包在这里跨过了太平洋。
 
-这 12 台路由器里没有哪一台知道完整路线。每台收到包后只看目的地址，查表决定下一跳交给谁，发出去就不管了。互联网没有总控中心，也没有一张全网地图，几十亿台设备就靠这种接力连在一起。
-
-这篇笔记从两台电脑间的一根网线开始，顺着每一步碰到的新问题，一层层往下理。
+这 12 台路由器里没有哪一台知道完整路线。每台收到包后只看目的地址，查表决定下一跳交给谁，发出去就不管了。没有总控中心，也没有全网地图，几十亿台设备就靠这种接力连在一起。
 
 ## 一根网线
 
-两台电脑拉一根网线就能互相传数据。线上跑的都是 0 和 1 的比特流，只不过介质不同，网线里靠电压高低，光纤里靠光脉冲，Wi‑Fi 里靠无线电波变化。比特怎么编成物理信号属于物理层，这里不展开。
+两台电脑拉一根网线就能互相传数据。线上跑的是 0 和 1，网线里靠电压高低，光纤里靠光脉冲，Wi‑Fi 靠无线电波。比特怎么编成物理信号属于物理层，这里不展开。
 
-衡量一条线路最核心的是两个数。**带宽**是每秒能塞进线路的比特数，比如家里 500 Mbps 的宽带，就是每秒 5 亿个比特。**延迟**是一个比特从这头传到那头要多久。
+衡量一条线路看两个数。**带宽**是每秒能塞进去多少比特，500 Mbps 的宽带就是每秒 5 亿个。**延迟**是一个比特从这头传到那头要多久。带宽像路有多宽，延迟像路有多长，路拓宽了，单辆车开到终点的时间一点没少。
 
-拿公路来比，带宽像路有多宽，延迟像路有多长。路拓宽了，同时能跑的车多了，单辆车开到终点的时间却一点没少。
+延迟的下限由光速决定。光在光纤里 1 毫秒跑约 200 公里，深圳到美国西海岸的海底光缆一万多公里，往返 130 毫秒上下。开头多出来的 145 毫秒大头就花在这里，带宽升再高也压不下去。
 
-延迟的下限被光速锁死了。光在光纤里每秒跑约 20 万公里，1 毫秒 200 公里。深圳到美国西海岸的海底光缆一万多公里，单程 60 多毫秒，往返 130 毫秒上下。开头多出来的 145 毫秒大头就花在这里，带宽升再高也压不下去。
-
-线上的比特是连续的一长串，接收方得知道一段数据从哪开始、到哪结束，中间有没有被干扰出错。所以数据会按块发送，一块叫一个**帧**，开头带约定标记，末尾附校验码，收到后重算一遍，对不上就整帧扔掉。
+线上的比特是连续的一长串，接收方得知道一段数据从哪开始、到哪结束，中间有没有出错。所以数据按块发送，一块叫一个**帧**，开头带约定的标记，末尾附校验码，收到后重算一遍，对不上就整帧扔掉。
 
 ## 局域网与交换机
 
-三台电脑两两拉线只要 3 根，可到了 50 台就要 1225 根。实际做法是把所有电脑都连到中间一台设备上统一转发，它就是**交换机**。
+三台电脑两两拉线只要 3 根，50 台就要 1225 根。实际做法是都连到中间一台设备上，由它转发，这就是**交换机**。
 
-要定向转发就得知道谁是谁。每块网卡出厂时都烧录了一个全球唯一的编号，叫 **MAC 地址**，长 48 位，写成 6 个十六进制字节：
+转发得知道谁是谁。每块网卡出厂时都有一个全球唯一的编号，叫 **MAC 地址**，长 48 位，写成 6 个十六进制字节：
 
 ```text
 3c:22:fb:91:0a:7e
 ```
 
-前 3 个字节是厂商编号，后 3 个由厂商自己顺序分配。
+前 3 个字节是厂商编号，后 3 个由厂商自己分配。
 
-每个帧开头都带着目的 MAC 和源 MAC。交换机收到一帧后，查表找到目的 MAC 对应的端口，只从那个口发出去。
+每个帧开头都带着目的 MAC 和源 MAC。交换机收到一帧，查表找到目的 MAC 在哪个端口，只从那个口发出去。
 
-这张表不需要手动配，是交换机在转发中自动学出来的。每收到一帧，它就记下“这个源 MAC 来自几号口”。如果目的 MAC 还没学过，就往除入口外的其他端口各发一份，这叫**泛洪**，地址匹配的那台收下，其余扔掉。
-
-四台电脑接在同一台交换机上，初始状态是 A 刚给 C 发完第一帧：
+这张表是交换机在转发中学出来的。每收到一帧，它就记下“这个源 MAC 来自几号口”。目的 MAC 还没学过，就往除入口外的其他端口各发一份，叫**泛洪**，地址匹配的那台收下，其余扔掉。表还空着的时候，A 给 C 发了第一帧：
 
 ```render html
 <style>
-  .sw { --blue: #356f9b; font-size: 13px; line-height: 1.5; font-variant-ligatures: none; }
-  :root[data-theme="dark"] .sw { --blue: #95bfdc; }
+  .sw { font-size: 13px; line-height: 1.5; font-variant-ligatures: none; }
   .keys { display: flex; flex-wrap: wrap; gap: 8px; }
-  .key { min-height: 38px; padding: 0 14px; border: 1px solid var(--rule-strong); border-radius: 6px; background: var(--bg-raised); box-shadow: 0 2px 0 var(--rule); color: var(--text); font-size: 13px; cursor: pointer; }
   .key:hover:not(:disabled) { border-color: var(--text); }
-  .key:disabled { cursor: default; opacity: .4; }
   .key b { margin-left: 6px; font-weight: 600; }
   .say { align-self: center; margin-left: 4px; color: var(--accent-ink); font-size: 13px; font-weight: 600; }
   .sw svg { display: block; width: 100%; height: auto; margin-top: 10px; overflow: visible; user-select: none; -webkit-user-select: none; }
@@ -281,39 +272,35 @@ keys();
 </script>
 ```
 
-第一帧发出去时表里还没有 C，所以泛洪了，B 和 D 白收了一份。但交换机同时记下了 A 在 1 号口，接着 C 给 A 回包时，这一帧就会只从 1 号口出去。
+表里没有 C，所以泛洪了，B 和 D 白收了一份。但交换机同时记下了 A 在 1 号口，等 C 回包时，这一帧就只从 1 号口出去。
 
-目的 MAC 写成 `ff:ff:ff:ff:ff:ff` 的是**广播帧**，交换机永远泛洪，局域网里每台机器都能收到，后面的 ARP 和 DHCP 都要用到它。表里的条目几分钟不刷新就会过期，电脑换了端口也能重新学到。
+目的 MAC 写成 `ff:ff:ff:ff:ff:ff` 的是**广播帧**，交换机永远泛洪，后面的 ARP 和 DHCP 都要用到它。表里的条目几分钟不刷新就会过期，电脑换了端口也能重新学到。
 
-Wi‑Fi 也在这一层。无线路由器里的无线接入点（AP）干的就是交换机的活，只是网线换成了无线电。
+Wi‑Fi 也在这一层，无线路由器里的接入点（AP）干的是交换机的活，网线换成了无线电。
 
 ## 为什么交换机连不了全世界
 
-能不能把全世界的电脑用交换机一级级串起来？这行不通。
+能不能用交换机把全世界的电脑一级级串起来？不行。
 
-因为 MAC 地址是扁平的、不含位置信息。它像身份证号，虽然唯一，但光看号码看不出这块网卡眼下在哪。交换机只能逐条记录，全世界几十亿块网卡，难道每台交换机都记几十亿行？而且每次碰到没见过的地址，泛洪还会扩散到整个地球。
+MAC 地址是扁平的，像身份证号，唯一，但看不出这块网卡眼下在哪。交换机只能逐条记录，几十亿块网卡就是几十亿行，每次碰到没见过的地址，泛洪还会扩散到整个地球。
 
-寄信就不存在这个问题。信封上写的“广东省 深圳市 南山区 某路 某号”是分层的，北京分拣中心看到“广东省”就知道往南发，到了深圳再看区，到了区再看街道，没有任何分拣中心需要认识全国每一户人家。
+寄信就没有这个问题。信封上写的“广东省 深圳市 南山区 某路 某号”是分层的，北京的分拣中心看到“广东省”就往南发，到了深圳再看区，没有哪个分拣中心需要认识全国每一户人家。
 
-互联网借用了同样的分层思路。一台交换机只管一小片区域（一间屋子或一层楼），叫一个**网络**，不同网络之间用**路由器**连接。地址也换成分层的，前半段说明在哪个网络，后半段说明是网络里的哪台主机，这就是 IP 地址。
+互联网用了同样的办法。一台交换机只管一小片区域（一间屋子或一层楼），叫一个**网络**，不同网络之间用**路由器**连接。地址也换成分层的，前半段说明在哪个网络，后半段说明是里面的哪台主机，这就是 IP 地址。
 
 ## IP 地址：前半段表示网络
 
 IPv4 地址一共 32 位，每 8 位写成十进制并用点隔开，比如 `192.168.1.23`。
 
-前多少位算网络号要单独标明。`192.168.1.23/24` 表示前 24 位是网络号、后 8 位是主机号。前 24 位相同的都在同一个网络里，从 `192.168.1.0` 到 `192.168.1.255` 共 256 个地址。老写法叫子网掩码，把前 24 位置 1、后 8 位置 0，写成 `255.255.255.0`，意思一样。
+前多少位算网络号要单独标明。`192.168.1.23/24` 表示前 24 位是网络号，后 8 位是主机号，从 `192.168.1.0` 到 `192.168.1.255` 共 256 个地址都在同一个网络里。老写法叫子网掩码，前 24 位置 1、后 8 位置 0，写成 `255.255.255.0`，意思一样。
 
-用上 IP 后，数据前面会多出一个写着源 IP 和目的 IP 的包头，合起来叫一个**包**。包没法直接上线，发送时还得装进帧里。帧头的 MAC 管当前这段链路交给谁，包头的 IP 管最终去哪。
+有了 IP，数据前面会多出一个写着源 IP 和目的 IP 的包头，合起来叫一个**包**。包发送时还得装进帧里，帧头的 MAC 管当前这段链路交给谁，包头的 IP 管最终去哪。
 
-电脑发包前，先拿自己的网络前缀和目的 IP 比对。前缀一致说明在同一个网络里，直接发给对方，不一致就交给**默认网关**，也就是连着外网的那台路由器：
+电脑发包前，先拿自己的网络前缀和目的 IP 比对。一致说明在同一个网络里，直接发给对方；不一致就交给**默认网关**，也就是连着外网的那台路由器：
 
 ```render html
 <style>
-  .pf { --blue: #356f9b; font-size: 13px; line-height: 1.5; font-variant-ligatures: none; }
-  :root[data-theme="dark"] .pf { --blue: #95bfdc; }
-  .seg { display: flex; flex-wrap: wrap; gap: 0 18px; }
-  .seg button { min-height: 40px; padding: 4px 0; border: 0; border-bottom: 2px solid var(--rule); background: none; color: var(--muted); font: 13.5px var(--font-mono); cursor: pointer; }
-  .seg button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
+  .pf { font-size: 13px; line-height: 1.5; font-variant-ligatures: none; }
   .pf svg { display: block; width: 100%; height: auto; margin-top: 14px; overflow: visible; }
   .lbl { fill: var(--muted); font-size: 12.5px; dominant-baseline: central; }
   .dec { fill: var(--text); font: 500 14px var(--font-mono); text-anchor: middle; dominant-baseline: central; }
@@ -335,7 +322,6 @@ IPv4 地址一共 32 位，每 8 位写成十进制并用点隔开，比如 `192
   .foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 20px; margin-top: 10px; }
   .ctl { display: flex; align-items: center; gap: 12px; flex: 1 1 220px; color: var(--muted); }
   .ctl output { min-width: 2.4em; color: var(--text); font: 600 14px var(--font-mono); }
-  .ctl input { flex: 1; min-height: 36px; margin: 0; accent-color: var(--accent); }
   .verdict { color: var(--text); font-size: 15px; font-weight: 600; }
   .verdict.far { color: var(--blue); }
 </style>
@@ -419,9 +405,9 @@ new ResizeObserver(([entry]) => {
 </script>
 ```
 
-主机号全 0 代表网络本身，全 1 是网络广播地址，都不分给机器，所以一个 `/24` 可用的是 254 个。
+主机号全 0 代表网络本身，全 1 是广播地址，都不分给机器，所以一个 `/24` 可用的是 254 个。
 
-就算可以直接发，也得先知道对方的 MAC，交换机只认 MAC。从 IP 查 MAC 靠 **ARP**，主机在局域网里广播问“谁是 `192.168.1.1`，告诉 `192.168.1.23`”，只有 `192.168.1.1` 会单播回复自己的 MAC。发往网关的包也要走这一步，网关就在同一个局域网里，得先拿到它的 MAC 才能把帧送过去。查到的结果会缓存一阵，`ip neigh` 能看到：
+就算可以直接发，也得先知道对方的 MAC，交换机只认 MAC。从 IP 查 MAC 靠 **ARP**，主机在局域网里广播问“谁是 `192.168.1.1`，告诉 `192.168.1.23`”，只有 `192.168.1.1` 会回复自己的 MAC。发往网关的包也要走这一步。查到的结果会缓存一阵，`ip neigh` 能看到：
 
 ```text
 192.168.1.1 dev eth0 lladdr 3c:22:fb:91:0a:7e REACHABLE
@@ -436,22 +422,17 @@ new ResizeObserver(([entry]) => {
 路由器 → 电脑     ACK        定了，租期一天
 ```
 
-拿到的地址有租期，到期前要续租。换个 Wi‑Fi 等于进了另一个网络，设备会重新走一遍流程拿到新地址。
+地址有租期，到期前要续。换个 Wi‑Fi 等于进了另一个网络，会重新走一遍流程拿到新地址。
 
 ## 跨网转发：MAC 逐跳更换，IP 不变
 
-目标不在本网络时，包就要经过一台台路由器。每台路由器至少连着两个网络，每个接口各有自己的 MAC 和 IP。
+目标不在本网络时，包要经过一台台路由器。每台路由器至少连着两个网络，每个接口各有自己的 MAC 和 IP。收到一帧，它拆掉帧头，看里面的目的 IP，查路由表决定下一跳，再套上新帧头发出去。一路下来，源 IP 和目的 IP 不变，帧头每过一跳都会换掉。
 
-跨一跳的过程很直接：路由器收到一帧，拆掉帧头，看里面的目的 IP，查路由表决定下一跳，再套上新帧头发出去。一路下来，源 IP 和目的 IP 始终不变，外层帧头每过一跳都会换掉。
-
-下面演示电脑隔着两台路由器给服务器发包。图里把包画成两层，外圈橙色是帧头，里面是 IP 包：
+下面是电脑隔着两台路由器给服务器发包，外圈橙色是帧头，里面是 IP 包：
 
 ```render html
 <style>
-  .hp { --blue: #356f9b; font-size: 13px; line-height: 1.5; font-variant-ligatures: none; }
-  :root[data-theme="dark"] .hp { --blue: #95bfdc; }
-  .key { min-height: 38px; padding: 0 14px; border: 1px solid var(--rule-strong); border-radius: 6px; background: var(--bg-raised); box-shadow: 0 2px 0 var(--rule); color: var(--text); font-size: 13px; cursor: pointer; }
-  .key:hover { border-color: var(--text); }
+  .hp { font-size: 13px; line-height: 1.5; font-variant-ligatures: none; }
   .hp svg { display: block; width: 100%; height: auto; margin-top: 12px; overflow: visible; }
   .link { stroke: var(--rule-strong); stroke-width: 2; }
   .link.on { stroke: var(--text); }
@@ -468,8 +449,8 @@ new ResizeObserver(([entry]) => {
   .tag { position: absolute; top: -10px; left: 8px; padding: 0 5px; background: var(--bg); color: var(--muted); font-size: 12px; line-height: 18px; }
   .grid { display: grid; grid-template-columns: 4.6em repeat(3, minmax(0, 1fr)); gap: 4px 6px; margin: 0 6px; padding: 0 6px; border: 1.5px solid transparent; }
   .packet { position: relative; margin-top: 14px; padding: 12px 6px 6px; border: 1.5px dashed var(--rule-strong); border-radius: 5px; }
-  .hop { min-height: 38px; padding: 4px 0; border: 0; border-bottom: 2px solid var(--rule); background: none; color: var(--muted); font-size: 12.5px; white-space: nowrap; cursor: pointer; }
-  .hop[aria-pressed="true"] { border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
+  .hop { padding: 4px 0; color: var(--muted); font-size: 12.5px; text-align: center; white-space: nowrap; transition: color .2s; }
+  .hop.on { color: var(--accent-ink); }
   .rl { display: flex; align-items: center; color: var(--muted); font-size: 12px; white-space: nowrap; }
   .c { display: flex; align-items: center; justify-content: center; min-height: 30px; padding: 2px 4px; border-radius: 3px; background: var(--surface); color: var(--text); font: 500 13px var(--font-mono); white-space: nowrap; transition: background-color .9s, color .9s; }
   .c.dst { color: var(--blue); }
@@ -487,15 +468,14 @@ new ResizeObserver(([entry]) => {
   }
 </style>
 <section class="hp" aria-label="包经过两台路由器：每一段的帧头都换成这一段两头的 MAC，IP 包里的地址不变，只有 TTL 在减">
-  <button type="button" class="key play">播放</button>
   <svg role="img"></svg>
   <div class="frame">
     <span class="tag">帧</span>
     <div class="grid">
       <span></span>
-      <button type="button" class="hop" data-hop="0">电脑→R1</button>
-      <button type="button" class="hop" data-hop="1">R1→R2</button>
-      <button type="button" class="hop" data-hop="2">R2→服务器</button>
+      <span class="hop" data-hop="0">电脑→R1</span>
+      <span class="hop" data-hop="1">R1→R2</span>
+      <span class="hop" data-hop="2">R2→服务器</span>
       <span class="rl">目的 MAC</span>
       <span class="c dst" data-k="dst" data-hop="0"></span>
       <span class="c dst" data-k="dst" data-hop="1"></span>
@@ -517,6 +497,10 @@ new ResizeObserver(([entry]) => {
       <span class="c all">203.0.113.10</span>
     </div>
   </div>
+  <div class="timeline" data-ms="4300">
+    <button type="button" class="play" aria-label="播放"></button>
+    <input type="range" min="0" max="4300" value="4300" aria-label="包走到哪了" />
+  </div>
 </section>
 <script>
 // 每台设备朝左、朝右各一个口；电脑和服务器只有一个
@@ -528,12 +512,10 @@ const DEVICES = [
 ];
 const HOPS = DEVICES.length - 1, MOVE = 900, SWAP = 800;
 const root = document.querySelector('.hp'), svg = root.querySelector('svg');
-const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
-// hop：表里点亮的是第几段；reached：播放到了第几段，后面的列先空着
-// at：包在哪。router 为假时在第 i 段线上走了 f，为真时正穿过第 i 台设备
+// hop：包在第几段，后面的列先空着
+// at：router 为假时在第 i 段线上走了 f，为真时正穿过第 i 台设备
 // wrap：帧头的不透明度，穿过路由器时淡出再淡入
-let width = 0, hop = 0, reached = HOPS - 1, wrap = 1, run = 0;
-let at = { router: false, i: 0, f: .5 };
+let width = 0, hop = -1, wrap = 1, at;
 
 function glyph(d, x, y) {
   if (d.kind === 'router') {
@@ -575,7 +557,7 @@ function draw() {
 // 把表填到 reached 那一段，点亮 hop 那一列；fresh 那一列闪一下
 function table(fresh) {
   root.querySelectorAll('.c[data-k]').forEach(el => {
-    const k = Number(el.dataset.hop), shown = k <= reached;
+    const k = Number(el.dataset.hop), shown = k <= hop;
     const value = { dst: DEVICES[k + 1].left, src: DEVICES[k].right, ttl: String(64 - k) }[el.dataset.k];
     el.textContent = shown ? value : '';
     el.classList.toggle('wait', !shown);
@@ -585,79 +567,42 @@ function table(fresh) {
       requestAnimationFrame(() => requestAnimationFrame(() => el.classList.remove('flash')));
     }
   });
-  root.querySelectorAll('.hop').forEach(b => b.setAttribute('aria-pressed', String(Number(b.dataset.hop) === hop)));
+  root.querySelectorAll('.hop').forEach(el => el.classList.toggle('on', Number(el.dataset.hop) === hop));
   svg.setAttribute('aria-label', `第 ${hop + 1} 段：源 MAC ${DEVICES[hop].right}，目的 MAC ${DEVICES[hop + 1].left}，TTL ${64 - hop}；源 IP 和目的 IP 没变`);
 }
 
 const ease = t => (t < .5 ? 2 * t * t : 1 - (2 - 2 * t) ** 2 / 2);
-// 在 ms 毫秒里把 fn 从 0 推到 1；中途有人点了别的，就停下并返回 false
-function tween(ms, fn) {
-  if (reduce) { fn(1); draw(); return Promise.resolve(true); }
-  const id = run;
-  return new Promise(done => {
-    const t0 = performance.now();
-    const step = now => {
-      if (id !== run) return done(false);
-      const t = Math.min(1, Math.max(0, (now - t0) / ms));
-      fn(t);
-      draw();
-      if (t < 1) requestAnimationFrame(step);
-      else done(true);
-    };
-    requestAnimationFrame(step);
-  });
-}
-
-async function play() {
-  run++;
-  hop = 0; reached = 0; wrap = 1;
-  at = { router: false, i: 0, f: 0 };
-  table(0);
+function seek(t) {
+  let k = 0;
+  while (k < HOPS - 1 && t > MOVE + SWAP) { t -= MOVE + SWAP; k++; }
+  // 穿过路由器：前一半拆掉旧帧头，走到一半换成下一段，后一半套上新的
+  const swap = k < HOPS - 1 && t > MOVE ? (t - MOVE) / SWAP : 0, before = hop;
+  at = swap ? { router: true, i: k + 1, f: swap } : { router: false, i: k, f: ease(Math.min(1, t / MOVE)) };
+  wrap = swap ? Math.abs(2 * swap - 1) : 1;
+  hop = swap >= .5 ? k + 1 : k;
+  if (hop !== before) table(hop > before && before >= 0 ? hop : -1);
   draw();
-  for (let k = 0; k < HOPS; k++) {
-    if (!(await tween(MOVE, t => { at = { router: false, i: k, f: ease(t) }; }))) return;
-    if (k === HOPS - 1) return;
-    // 穿过路由器：前一半拆掉旧帧头，走到一半换成下一段，后一半套上新的
-    const ok = await tween(SWAP, t => {
-      at = { router: true, i: k + 1, f: t };
-      wrap = Math.abs(2 * t - 1);
-      if (t >= .5 && hop === k) { hop = k + 1; reached = hop; table(hop); }
-    });
-    if (!ok) return;
-  }
 }
 
-function show(k) {
-  run++;
-  hop = k; reached = HOPS - 1; wrap = 1;
-  table(k);
-  tween(MOVE, t => { at = { router: false, i: k, f: ease(t) }; });
-}
-
-root.querySelector('.play').addEventListener('click', play);
-root.querySelectorAll('.hop').forEach(b => b.addEventListener('click', () => show(Number(b.dataset.hop))));
+const range = root.querySelector('input');
+range.addEventListener('input', () => seek(Number(range.value)));
+seek(Number(range.value));
 new ResizeObserver(([entry]) => {
   const w = Math.floor(entry.contentRect.width);
   if (w !== width) { width = w; draw(); }
 }).observe(svg);
-table(-1);
 </script>
 ```
 
-第一段最容易绕晕，帧头里的目的 MAC 写的是网关，里面 IP 包的目的 IP 却是远端服务器。记住帧头指下一站、包头指终点，就不会混了。
+第一段最容易绕晕：帧头里的目的 MAC 写的是网关，里面 IP 包的目的 IP 却是远端服务器。帧头指下一站，包头指终点。
 
-IP 头里还有个 **TTL** 字段，每过一台路由器减 1，减到 0 就把包扔掉，免得它在路由环路里一直打转。
+IP 头里还有个 **TTL** 字段，每过一台路由器减 1，减到 0 就把包扔掉，免得它在环路里一直打转。扔包的同时，路由器会给源地址回一条“超时”消息，走的是 **ICMP** 协议，`ping` 底层用的也是它。
 
-扔包的同时，路由器会给源地址回一条“超时”消息。它走的是 **ICMP** 协议，`ping` 底层用的也是它。
-
-开头的 `traceroute` 正是利用这个机制把沿途机器一台台问出来的。先发 TTL 为 1 的包，第一台路由器扔掉并回信，就知道第一跳是谁；再发 TTL 为 2 的问出第二跳，一路递增到目的地：
+开头的 `traceroute` 就是这样把沿途机器一台台问出来的。先发 TTL 为 1 的包，第一台路由器扔掉并回信，就知道第一跳是谁；再发 TTL 为 2 的问出第二跳，一路递增到目的地：
 
 ```render html
 <style>
-  .tr { --blue: #356f9b; font-size: 13px; line-height: 1.5; font-variant-ligatures: none; }
-  :root[data-theme="dark"] .tr { --blue: #95bfdc; }
-  .key { min-height: 38px; padding: 0 14px; border: 1px solid var(--rule-strong); border-radius: 6px; background: var(--bg-raised); box-shadow: 0 2px 0 var(--rule); color: var(--text); font-size: 13px; cursor: pointer; }
-  .key:hover { border-color: var(--text); }
+  .tr { font-size: 13px; line-height: 1.5; font-variant-ligatures: none; }
   .tr svg { display: block; width: 100%; height: auto; margin-top: 12px; overflow: visible; }
   .col { stroke: var(--rule); stroke-dasharray: 2 5; }
   .dev { fill: var(--bg-raised); stroke: var(--muted); stroke-width: 1.4; }
@@ -676,8 +621,11 @@ IP 头里还有个 **TTL** 字段，每过一台路由器减 1，减到 0 就把
   .back { fill: var(--blue); font-size: 12px; text-anchor: middle; }
 </style>
 <section class="tr" aria-label="traceroute：TTL 从 1 开始一个个加，每个探测包比上一个多走一跳才被扔掉，回信的那台就是这一跳">
-  <button type="button" class="key play">播放</button>
   <svg role="img" aria-label="四个探测包，TTL 分别是 1、2、3、4：前三个依次死在 R1、R2、R3，各自换回一条超时消息；第四个到了服务器"></svg>
+  <div class="timeline">
+    <button type="button" class="play" aria-label="播放"></button>
+    <input type="range" min="0" max="1" value="1" aria-label="问到第几步" />
+  </div>
 </section>
 <script>
 const NODES = [
@@ -698,9 +646,8 @@ for (let k = 1; k <= LAST; k++) {
   total = back1 + REST;
 }
 const root = document.querySelector('.tr'), svg = root.querySelector('svg');
-const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
 // now 是动画走到了第几毫秒；首帧停在全部问完的样子
-let width = 0, now = total, raf = 0;
+let width = 0, now = total;
 
 function glyph(d, x, y) {
   if (d.kind === 'router') {
@@ -754,21 +701,10 @@ function draw() {
   svg.innerHTML = s;
 }
 
-function play() {
-  cancelAnimationFrame(raf);
-  if (reduce) { now = total; return draw(); }
-  const t0 = performance.now();
-  const step = t => {
-    now = Math.min(total, Math.max(0, t - t0));
-    draw();
-    if (now < total) raf = requestAnimationFrame(step);
-  };
-  now = 0;
-  draw();
-  raf = requestAnimationFrame(step);
-}
-
-root.querySelector('.play').addEventListener('click', play);
+const line = root.querySelector('.timeline'), range = line.querySelector('input');
+range.max = line.dataset.ms = total;
+range.value = total;
+range.addEventListener('input', () => { now = Number(range.value); draw(); });
 new ResizeObserver(([entry]) => {
   const w = Math.floor(entry.contentRect.width);
   if (w !== width) { width = w; draw(); }
@@ -776,7 +712,7 @@ new ResizeObserver(([entry]) => {
 </script>
 ```
 
-超时回包的源 IP 就是扔包那台路由器，发出到收到回包的时间差就是那一行的毫秒数。开头那两个星号，是因为对应路由器被设成了不回 ICMP 超时消息。
+回包的源 IP 就是扔包的那台路由器，发出到收到回包的时间差就是那一行的毫秒数。开头那两个星号，是对应的路由器设成了不回超时消息。
 
 ## 路由表与最长前缀匹配
 
@@ -791,14 +727,11 @@ new ResizeObserver(([entry]) => {
 
 一个目的 IP 经常同时命中好几行。`203.0.113.10` 既在 `203.0.113.0/24` 里，也在 `203.0.113.0/25` 里，`0.0.0.0/0` 更是包含所有地址。选哪条靠**最长前缀匹配**，命中的条目里前缀越长、划得越具体，就按哪条走。
 
-把目的地址和三行前缀展开成二进制按位对齐，虚线部分在前缀之外，不参与比较：
+把目的地址和三行前缀按位对齐，虚线部分在前缀之外，不参与比较：
 
 ```render html
 <style>
   .lp { font-size: 13px; line-height: 1.5; font-variant-ligatures: none; }
-  .seg { display: flex; flex-wrap: wrap; gap: 0 18px; }
-  .seg button { min-height: 40px; padding: 4px 0; border: 0; border-bottom: 2px solid var(--rule); background: none; color: var(--muted); font: 13.5px var(--font-mono); cursor: pointer; }
-  .seg button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
   .lp svg { display: block; width: 100%; height: auto; margin-top: 14px; overflow: visible; }
   .lbl { fill: var(--muted); font-size: 12.5px; dominant-baseline: central; }
   .len { fill: var(--muted); font: 13px var(--font-mono); dominant-baseline: central; }
@@ -910,15 +843,15 @@ new ResizeObserver(([entry]) => {
 </script>
 ```
 
-把目的地址换成 `203.0.113.200`，它的第 25 位是 1，而 `/25` 那行要求第 25 位为 0（只覆盖到 `.127`），对不上，于是落回 `/24` 走 `eth1`。
+换成 `203.0.113.200`，它的第 25 位是 1，而 `/25` 那行要求第 25 位为 0，对不上，于是落回 `/24` 走 `eth1`。
 
-`0.0.0.0/0` 前缀长度为 0，不用比较任何位就能匹配所有地址，同时优先级最低。它是**默认路由**，前面的条目都对不上时就往这里送。家用路由器基本全靠这一条，凡是出局域网的包一律交给运营商。
+`0.0.0.0/0` 前缀长度为 0，不用比较任何位就能匹配所有地址，优先级也最低。它叫**默认路由**，前面的条目都对不上时就往这里送。家用路由器基本全靠这一条，出局域网的包一律交给运营商。
 
 ## 路由表是怎么生成的
 
-家用路由器一条默认路由就够，但运营商骨干路由器得知道全球网段往哪走，这张表从哪来？
+家用路由器一条默认路由就够，运营商的骨干路由器得知道全球网段往哪走，这张表从哪来？
 
-没人统一下发。互联网由七万多个各自运营的网络拼成，包括运营商、云服务商、大学和大公司，每个叫一个**自治系统**（AS），有独立编号。AS 内部怎么选路自己说了算，通常是路由器间互相通报直连链路，各自拼出拓扑图再用 Dijkstra 算最短路，OSPF 就是这么干的。
+没人统一下发。互联网由七万多个各自运营的网络拼成，包括运营商、云服务商、大学和大公司，每个叫一个**自治系统**（AS），有独立编号。AS 内部怎么选路自己说了算，通常是路由器之间互相通报直连链路，各自拼出拓扑图，再用 Dijkstra 算最短路，OSPF 就是这么干的。
 
 不同 AS 之间靠 **BGP** 交换路由，更像邻居间的口口相传：
 
@@ -926,19 +859,15 @@ new ResizeObserver(([entry]) => {
 2. 邻居记下来，在路径前拼上自己的编号，继续转告它的邻居：“经过我、再经过它，就能到达。”
 3. 消息一圈圈传开。一个 AS 可能从好几个邻居那里听到同一个网段，通常会挑经过 AS 最少的那条。
 
-如果收到的路径里已经包含自己的编号，说明绕回来了，直接丢掉就不会成环。
+收到的路径里已经有自己的编号，说明绕回来了，直接丢掉就不会成环。
 
-下图每个圆圈代表一个 AS，箭头是它选的下一跳，橙色那条是你的包实际走的路线。每个 AS 只关心自己的下一跳，整条路是箭头一个个接出来的。点“重新宣告”，就能看到路由从服务器所在 AS 一圈圈传出来：
+下图每个圆圈是一个 AS，箭头是它选的下一跳，橙色那条是你的包实际走的路线：
 
 ```render html
 <style>
-  .bg { --blue: #356f9b; font-size: 13px; line-height: 1.5; font-variant-ligatures: none; }
-  :root[data-theme="dark"] .bg { --blue: #95bfdc; }
+  .bg { font-size: 13px; line-height: 1.5; font-variant-ligatures: none; }
   .keys { display: flex; flex-wrap: wrap; gap: 8px; }
-  .key { min-height: 38px; padding: 0 14px; border: 1px solid var(--rule-strong); border-radius: 6px; background: var(--bg-raised); box-shadow: 0 2px 0 var(--rule); color: var(--text); font-size: 13px; cursor: pointer; }
   .key:hover:not(:disabled) { border-color: var(--text); }
-  .key:disabled { cursor: default; opacity: .4; }
-  .key[aria-pressed="true"] { border-color: var(--accent); color: var(--accent-ink); }
   .bg svg { display: block; width: 100%; height: auto; margin-top: 10px; overflow: visible; user-select: none; -webkit-user-select: none; }
   .sea { fill: var(--blue); fill-opacity: .07; }
   .sea-name { fill: var(--blue); fill-opacity: .7; font-size: 12px; text-anchor: middle; letter-spacing: 4px; }
@@ -1128,21 +1057,19 @@ new ResizeObserver(([entry]) => {
 </script>
 ```
 
-全程没有任何中心节点指挥。哪根海底光缆断了，撤销消息也按同样的方式一圈圈传开，各 AS 收到后各自换路绕行。
+每个 AS 只关心自己的下一跳，整条路是箭头一个个接出来的。海底光缆断了，撤销消息也按同样的方式一圈圈传开，各 AS 收到后各自换路绕行。
 
-不过 BGP 基本信任邻居说的话。2008 年巴基斯坦电信想在国内封掉 YouTube，误在 BGP 里宣告了 YouTube 的一个 `/24` 前缀，比 YouTube 自己宣告的 `/22` 更具体。消息被上游传遍全球，按最长前缀匹配，各地发往 YouTube 的流量全被引去了巴基斯坦，YouTube 全球断了大约两小时。点图里的“冒认 /25”演示的正是这回事，只要有人宣告了更具体的前缀，流量就会拐走。现在有 RPKI 给“谁有权宣告哪个前缀”加签名，但还没完全普及。
+BGP 基本信任邻居说的话。2008 年巴基斯坦电信想在国内封掉 YouTube，误在 BGP 里宣告了 YouTube 的一个 `/24` 前缀，比 YouTube 自己宣告的 `/22` 更具体。消息被上游传遍全球，按最长前缀匹配，各地发往 YouTube 的流量全去了巴基斯坦，YouTube 全球断了大约两小时。图里的“冒认 /25”就是这种情形。现在有 RPKI 给“谁有权宣告哪个前缀”加签名，但还没完全普及。
 
-真实世界里 BGP 选路也不只看远近，商业关系往往排在前面。小网络向大网络付钱买**转接**，请对方把包送往全世界；规模差不多的网络常在互联网交换中心（IXP）拉专线直接**对等**，免费交换彼此用户的流量。策略上通常是能走客户就不走对等，能走对等就不走自己付钱的上游。最顶上的十几家一级运营商谁也不向谁付钱，彼此对等，撑起了全球骨干。
-
-谁跟谁直连、流量走哪家，都是一份份商业合同谈出来的，并没有一张总设计图。洲与洲之间主要靠铺在海底的几百条光缆。
+真实的 BGP 选路也不只看远近，商业关系往往排在前面。小网络向大网络付钱买**转接**，请对方把包送往全世界；规模差不多的网络常在互联网交换中心（IXP）直接**对等**，免费交换彼此用户的流量。策略上通常是能走客户就不走对等，能走对等就不走自己付钱的上游。最顶上的十几家一级运营商谁也不向谁付钱，彼此对等，撑起了全球骨干。谁跟谁直连、流量走哪家，都是一份份合同谈出来的。
 
 ## 端口与 UDP：把包交给具体程序
 
-IP 把包送到了机器上，可一台电脑同时开着浏览器、聊天软件和下载工具，这个包该交给哪个程序？
+IP 把包送到了机器上，可一台电脑同时开着浏览器、聊天软件和下载工具，这个包该交给谁？
 
 于是在 IP 之外又加了**端口**，长 16 位，范围 0 到 65535。服务端守在固定端口上，网页是 80 和 443，SSH 是 22，DNS 是 53；客户端每建一条连接，系统随机分一个临时端口。IP 像楼的地址，端口像房间号。
 
-一条连接由四个数确定：源 IP、源端口、目的 IP 和目的端口。浏览器开两个标签页连同一个网站，目的地完全一样，系统靠源端口区分，用 `ss -tn` 能看到：
+一条连接由源 IP、源端口、目的 IP 和目的端口四个数确定。浏览器开两个标签页连同一个网站，目的地完全一样，系统靠源端口区分，用 `ss -tn` 能看到：
 
 ```text
 State  Recv-Q  Send-Q  Local Address:Port   Peer Address:Port
@@ -1150,13 +1077,13 @@ ESTAB  0       0       192.168.1.23:51432   203.0.113.10:443
 ESTAB  0       0       192.168.1.23:51433   203.0.113.10:443
 ```
 
-服务器那边同理，成千上万个客户端同时连它的 443 端口，只要四元组各不相同，就能互不干扰。
+服务器那边同理，成千上万个客户端同时连它的 443 端口，只要四元组各不相同，就互不干扰。
 
-在 IP 之上只加端口、别的什么都不管，就是 **UDP**。它的头部只有 8 字节（源端口、目的端口、长度、校验和），丢包和乱序都不处理。听着简陋，但很多场景正需要这种轻量，比如 DNS 查询一问一答、超时重问就行，视频通话里迟到的旧画面也不如直接丢掉。
+在 IP 之上只加端口、别的什么都不管，就是 **UDP**。它的头部只有 8 字节（源端口、目的端口、长度、校验和），丢包和乱序都不处理。DNS 查询一问一答、超时重问就行，视频通话里迟到的旧画面不如直接丢掉，这些场景要的就是轻。
 
 ## NAT：全家用一个公网地址
 
-32 位的 IPv4 只有约 43 亿个地址，远不够全球设备分，分配机构早在 2011 年就把最后几块发完了。
+32 位的 IPv4 只有约 43 亿个地址，远不够全球设备分，2011 年分配机构就把最后几块发完了。
 
 省地址的办法是划出三段**私有地址**，它们在公网上不路由，谁都能在自己局域网里随便用：
 
@@ -1166,16 +1093,13 @@ ESTAB  0       0       192.168.1.23:51433   203.0.113.10:443
 192.168.0.0/16
 ```
 
-你家和我家都可以有 `192.168.1.23`，互不冲突，因为它们根本不会出现在公网上。内网设备连外网靠路由器做 **NAT**（网络地址转换）：包发出去时，路由器把源 IP 换成自己的公网 IP，源端口换成一个新号，在表里记下映射；回包到了，再按表还原回去。
+你家和我家都可以有 `192.168.1.23`，互不冲突。内网设备连外网靠路由器做 **NAT**（网络地址转换）：包发出去时，路由器把源 IP 换成自己的公网 IP，源端口换成一个新号，在表里记下映射；回包到了，再按表还原。
 
 ```render html
 <style>
-  .nt { --blue: #356f9b; font-size: 13px; line-height: 1.5; font-variant-ligatures: none; }
-  :root[data-theme="dark"] .nt { --blue: #95bfdc; }
+  .nt { font-size: 13px; line-height: 1.5; font-variant-ligatures: none; }
   .keys { display: flex; flex-wrap: wrap; gap: 8px; }
-  .key { min-height: 38px; padding: 0 12px; border: 1px solid var(--rule-strong); border-radius: 6px; background: var(--bg-raised); box-shadow: 0 2px 0 var(--rule); color: var(--text); font-size: 13px; cursor: pointer; }
   .key:hover:not(:disabled) { border-color: var(--text); }
-  .key:disabled { cursor: default; opacity: .4; }
   .nt svg { display: block; width: 100%; height: auto; margin-top: 10px; overflow: visible; }
   .zone { fill: var(--muted); font-size: 12px; }
   .fence { stroke: var(--rule-strong); stroke-dasharray: 4 4; }
@@ -1373,43 +1297,37 @@ new ResizeObserver(([entry]) => {
 </script>
 ```
 
-图里手机和电脑碰巧都用了 51432 作为源端口。路由器分别映射成不同的公网端口，回包回来时正是靠这个端口号分清该转给谁。
+图里手机和电脑碰巧都用了 51432 作为源端口，路由器把它们映射成不同的公网端口，回包靠这个端口号分清该转给谁。所以前面说的“源 IP 和目的 IP 不变”，在家用路由器这里是个例外。
 
-所以前面说“转发时 IP 一路不变”，家用路由器的 NAT 算是个例外，源 IP 和源端口在这里都被改写了。
+家里叫“路由器”的盒子通常集成了好几样功能：交换机、无线接入点、路由器、NAT，再加上自动发地址的 DHCP。
 
-顺便说一句，家里买来叫“路由器”的盒子通常集成了好几样功能：交换机、无线接入点、路由器、NAT，再加上自动发地址的 DHCP。
+NAT 的副作用是外面没法主动连进来。没有映射记录，外网来的包不知道转给谁，只能扔掉。这顺带挡掉不少攻击，但在家架服务、两台电脑直连都麻烦很多。P2P 软件常靠“打洞”，双方约好同时往对方的公网地址发包，各自在自家 NAT 上留下映射，对方的包就进得来了。
 
-NAT 的副作用是外面没法主动连进来。没主动发过包的连接在表里没有记录，外网来的包不知道转给谁，只能扔掉。这顺带挡掉不少攻击，但也让在家架服务或两台电脑 P2P 直连麻烦很多。P2P 软件常靠“打洞”，双方约好同时往对方的公网地址发包，各自在自家 NAT 上留下映射，对方的包就进得来了。
+后来连每户一个公网 IPv4 都不够了，运营商又在外面套了一层 NAT（CGNAT），用专门预留的 `100.64.0.0/10`，开头 `traceroute` 第 2 跳就是它。
 
-后来连每户一个公网 IPv4 都不够了，运营商又在外面套了一层运营商级 NAT（CGNAT），用专门预留的 `100.64.0.0/10`，开头 `traceroute` 第 2 跳就是它。现在很多家庭宽带压根没有独立公网 IP。
-
-彻底的解法是 **IPv6**，128 位地址大到给地球上每粒沙子分一大把都够用，每台设备都能有公网地址。不过它和 IPv4 不兼容，迁移拖了二十多年，好在现在不少手机网络默认已走 IPv6。
+彻底的解法是 **IPv6**，128 位地址，每台设备都能有公网地址。它和 IPv4 不兼容，迁移拖了二十多年，好在现在不少手机网络默认已走 IPv6。
 
 ## TCP：在不可靠的 IP 上保证可靠传输
 
-IP 只管尽力送，不保证送达。包会因为路由器队列满被直接丢弃，也会因为走不同路径乱序，还可能重复或受干扰出错。每个 IP 包都像单独寄出的明信片，寄出去后网络中间节点就不管结果了。
+IP 只管尽力送，不保证送达。包会因为路由器队列满被丢弃，会因为走不同路径乱序，还可能重复或出错。
 
-让网络自己保证可靠也不是没人做过。电话网在通话前让沿途交换机预留专用线路，通话期间别人占不走，所以不会丢字。互联网走了分组交换的另一条路，数据切成一个个包各走各的，线路谁有数据谁用，路由器只管转发、转完就忘，不记任何连接状态。这样一条线能让成千上万人共用，路由器也简单，半路坏一台包绕过去就行。丢包、乱序的善后全推给两端主机处理，这就是**端到端原则**。
+让网络自己保证可靠也有人做过。电话网在通话前让沿途交换机预留专用线路，通话期间别人占不走。互联网走了分组交换的另一条路，数据切成一个个包各走各的，路由器只管转发、转完就忘。这样一条线能让成千上万人共用，半路坏一台，包绕过去就行，丢包、乱序的善后全推给两端的主机，这就是**端到端原则**。
 
-但下载文件要求一字节不差、顺序不乱。**TCP** 在不可靠的 IP 之上建起一条可靠字节流通道，这头按顺序塞进字节，那头按顺序原样读出来。
+下载文件要求一字节不差、顺序不乱。**TCP** 在不可靠的 IP 之上建起一条可靠的字节流，这头按顺序塞进去，那头按顺序原样读出来。
 
-靠的是编号、确认和重传三件事。每个字节都编号，接收方据此排序和去重；接收方回 **ACK** 告知“下一个期望收到第几号”，前面的就都算确认了；发送方等太久没收到确认，就超时重发。
+靠的是编号、确认和重传。每个字节都编号，接收方据此排序和去重；接收方回 **ACK** 告知“下一个期望收到第几号”，前面的就都算确认了；发送方等太久没收到确认，就超时重发。
 
-不过“发一个、等确认、再发下一个”太慢了。按跨洋 150 毫秒往返算，以太网一帧最多带 1500 字节（MTU），减去 IP 和 TCP 头各 20 字节，一包最多装 1460 字节，每秒只能发不到 7 个包，连 10 KB/s 都不到。因此 TCP 引入了**窗口**，允许一批未确认的包同时在路上跑，每确认一个，窗口往前滑一格就能再发新包。
+“发一个、等确认、再发下一个”太慢了。以太网一帧最多带 1500 字节（MTU），减去 IP 和 TCP 头各 20 字节，一包最多装 1460 字节，跨洋往返 150 毫秒，每秒只能发不到 7 个包，连 10 KB/s 都不到。所以 TCP 引入了**窗口**，允许一批未确认的包同时在路上，每确认一个，窗口往前滑一格，就能再发新包。
 
-下图按包编号简化示意（真实 TCP 按字节编号）。上排是发送方，灰格子已确认，框出来的是窗口；下排是接收方。画面停在 5 号丢了以后，6、7、8 虽然到了但还交不出去，三个重复 ACK 正往回传，要的都是 5 号：
+下图按包编号简化（真实 TCP 按字节编号）。上排是发送方，灰格子已确认，框出来的是窗口，下排是接收方。5 号丢了以后，6、7、8 虽然到了但交不出去，三个重复 ACK 正往回传，要的都是 5 号：
 
 ```render html
 <style>
-  .tw { --blue: #356f9b; font-size: 13px; line-height: 1.5; font-variant-ligatures: none; }
-  :root[data-theme="dark"] .tw { --blue: #95bfdc; }
+  .tw { font-size: 13px; line-height: 1.5; font-variant-ligatures: none; }
   .top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 20px; }
   .keys { display: flex; flex-wrap: wrap; gap: 8px; }
-  .key { min-height: 38px; padding: 0 14px; border: 1px solid var(--rule-strong); border-radius: 6px; background: var(--bg-raised); box-shadow: 0 2px 0 var(--rule); color: var(--text); font-size: 13px; cursor: pointer; }
-  .key:hover { border-color: var(--text); }
   .ctl { display: flex; align-items: center; gap: 10px; flex: 1 1 200px; max-width: 320px; color: var(--muted); }
   .ctl output { min-width: 1em; color: var(--text); font: 600 14px var(--font-mono); }
-  .ctl input { flex: 1; min-height: 36px; margin: 0; accent-color: var(--accent); }
   .tw svg { display: block; width: 100%; height: auto; margin-top: 8px; overflow: visible; touch-action: manipulation; user-select: none; -webkit-user-select: none; }
   .who { fill: var(--muted); font-size: 12px; }
   .lane { stroke: var(--rule); stroke-dasharray: 1 5; }
@@ -1440,7 +1358,7 @@ IP 只管尽力送，不保证送达。包会因为路由器队列满被直接�
 </style>
 <section class="tw" aria-label="滑动窗口：一批包同时在路上，丢了一个就靠重复 ACK 发现并重传">
   <div class="top">
-    <div class="keys"><button type="button" class="key play">播放</button><button type="button" class="key again">重来</button><button type="button" class="key drop">打掉一个包</button></div>
+    <div class="keys"><button type="button" class="play" aria-label="播放"></button><button type="button" class="key again">重来</button><button type="button" class="key drop">打掉一个包</button></div>
     <label class="ctl"><span>窗口</span><output></output><input type="range" min="1" max="6" value="4" aria-label="窗口大小"/></label>
   </div>
   <svg role="img"></svg>
@@ -1587,14 +1505,14 @@ function frame() {
 function play() {
   if (finished()) sim = fresh(sim.w);
   playing = true;
-  playKey.textContent = '暂停';
+  playKey.ariaPressed = 'true';
   last = performance.now();
   spare = 0;
   requestAnimationFrame(frame);
 }
 function pause() {
   playing = false;
-  playKey.textContent = '播放';
+  playKey.ariaPressed = 'false';
 }
 function restart() {
   sim = fresh(Number(slider.value));
@@ -1650,19 +1568,19 @@ root.querySelector('output').textContent = slider.value;
 </script>
 ```
 
-前面丢了一个包，后面到得再多，接收方的 ACK 也只能一直要它。发送方连收三个重复 ACK 就不等超时直接重发，这叫**快速重传**。一两个重复 ACK 可能只是乱序晚到，三个基本就能断定丢包了。连重复 ACK 都等不来时（比如末尾几个包全丢），只能等超时。
+前面丢了一个包，后面到得再多，接收方的 ACK 也只能一直要它。发送方连收三个重复 ACK 就不等超时直接重发，这叫**快速重传**。一两个重复 ACK 可能只是乱序晚到，三个基本就能断定丢了。连重复 ACK 都等不来时（比如末尾几个包全丢），只能等超时。
 
-图里飞行中的包可以直接点掉。平时丢一个 ACK 通常没事，因为 ACK 是累计确认的，后面的到了前面也就确认了。但要是打掉这三个重复 ACK 中的一个，发送方凑不够三个，就只能干等超时。
+ACK 是累计确认的，丢一个通常没事，后面的到了前面也就确认了。但这三个重复 ACK 要是丢了一个，发送方凑不够三个，就只能干等超时。
 
-窗口设成 1 就退回了一来一回。想跑满带宽，窗口至少得装满一个往返的在途数据。100 Mbps、150 毫秒的线路一个往返能装约 1.9 MB，窗口小于这个数链路就填不满。
+窗口设成 1 就退回了一来一回。想跑满带宽，窗口至少得装满一个往返的在途数据，100 Mbps、150 毫秒的线路一个往返能装约 1.9 MB。
 
-严格按序也有代价，前面缺一个，后面先到的只能在缓冲区干等、交不出去，这叫**队头阻塞**，讲 HTTP/3 时还会碰到。
+严格按序也有代价，前面缺一个，后面先到的只能在缓冲区干等，这叫**队头阻塞**，讲 HTTP/3 时还会碰到。
 
-另外常有人误解“粘包”。TCP 是无边界字节流，分两次写进 `hello` 和 `world`，对端可能一次读出 `helloworld`，也可能先读出 `hel`。TCP 本身不管消息边界，一条消息从哪到哪得由应用自己定，比如在前面加上长度字段。UDP 没有这个问题，发一次就是一个完整数据报，收到也是完整一个。
+另外常有人说 TCP 会“粘包”。TCP 是没有边界的字节流，分两次写进 `hello` 和 `world`，对端可能一次读出 `helloworld`，也可能先读出 `hel`。一条消息从哪到哪得由应用自己定，比如在前面加上长度字段。UDP 没有这个问题，发一次就是一个完整的数据报。
 
 ## 三次握手与四次挥手
 
-TCP 里的“连接”是通信两端各自维护的一份状态，记着自己发到几号、对方发到几号、窗口多大，沿途路由器对此一无所知。传数据前，两边先把状态建起来并互报初始序号。初始序号各自随机选而不从 0 开始，免得跟之前同端口残留的旧包混在一起，也让外部没那么容易猜中伪造。
+TCP 的“连接”是两端各自维护的一份状态，记着自己发到几号、对方发到几号、窗口多大，沿途路由器一无所知。传数据前，两边先互报初始序号。初始序号随机选，不从 0 开始，免得跟同端口残留的旧包混在一起，也让外人没那么容易猜中伪造。
 
 ```text
 客户端 → 服务器   SYN       seq=x
@@ -1670,23 +1588,15 @@ TCP 里的“连接”是通信两端各自维护的一份状态，记着自己�
 客户端 → 服务器   ACK       ack=y+1
 ```
 
-双方各自报序号并确认收到，本来需要四步。服务器把确认（ACK）和自己的 SYN 合并进同一个包，于是成了三次握手。
+双方各自报序号、各自确认，本来要四步，服务器把 ACK 和自己的 SYN 合并进同一个包，就成了三次握手。
 
-为什么不能改成两次？隐患出在网络里滞留的旧包。客户端很早以前发过一个 SYN，卡在半路没回音，客户端早就超时放弃了，过了很久它才送到服务器：
+为什么不能是两次？隐患在网络里滞留的旧包。客户端很早以前发过一个 SYN，卡在半路，客户端早就超时放弃了，过了很久它才送到服务器：
 
 ```render html
 <style>
-  .hs { --blue: #356f9b; font-size: 13px; line-height: 1.5; font-variant-ligatures: none; }
-  :root[data-theme="dark"] .hs { --blue: #95bfdc; }
+  .hs { font-size: 13px; line-height: 1.5; font-variant-ligatures: none; }
   .top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 20px; }
-  .seg { display: flex; flex-wrap: wrap; gap: 0 18px; }
-  .seg button { min-height: 40px; padding: 4px 0; border: 0; border-bottom: 2px solid var(--rule); background: none; color: var(--muted); font-size: 14px; cursor: pointer; }
-  .seg button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
-  .key { min-height: 38px; padding: 0 14px; border: 1px solid var(--rule-strong); border-radius: 6px; background: var(--bg-raised); box-shadow: 0 2px 0 var(--rule); color: var(--text); font-size: 13px; cursor: pointer; }
-  .key:hover { border-color: var(--text); }
   .hs svg { display: block; width: 100%; height: auto; margin-top: 12px; overflow: visible; }
-  .scrub { display: flex; align-items: center; gap: 10px; margin-top: 4px; color: var(--muted); font-size: 12px; }
-  .scrub input { flex: 1; min-width: 0; min-height: 36px; margin: 0; accent-color: var(--accent); }
   .life { stroke: var(--rule-strong); stroke-width: 2; }
   .cursor { stroke: var(--rule-strong); stroke-dasharray: 2 4; }
   .who { fill: var(--text); font-size: 14px; font-weight: 600; text-anchor: middle; }
@@ -1711,18 +1621,19 @@ TCP 里的“连接”是通信两端各自维护的一份状态，记着自己�
       <button type="button" data-m="2" aria-pressed="true">两次握手</button>
       <button type="button" data-m="3" aria-pressed="false">三次握手</button>
     </div>
-    <button type="button" class="key play">播放</button>
   </div>
   <svg role="img"></svg>
-  <label class="scrub"><span>时间</span><input type="range" min="0" max="1000" value="1000" aria-label="时间"/></label>
+  <div class="timeline" data-ms="6500">
+    <button type="button" class="play" aria-label="播放"></button>
+    <input type="range" min="0" max="1000" value="1000" aria-label="时间" />
+  </div>
 </section>
 <script>
 // 时间从上往下走，一共 END 格。旧 SYN 在 0.6 出发，1.2 卡在半路，5.4 才放行，6 到服务器
-const END = 10, PLAY_MS = 6500;
+const END = 10;
 const T = { syn: .6, stuck: 1.2, quit: 3, free: 5.4, arrive: 6, reply: 6.2, back: 7.4, rst: 7.6, idle: 8.6, drop: 8.8 };
 const root = document.querySelector('.hs'), svg = root.querySelector('svg'), range = root.querySelector('input');
-const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
-let mode = 2, width = 0, now = END, raf = 0;
+let mode = 2, width = 0, now = END;
 
 function arrow(cls, x1, y1, x2, y2) {
   const a = Math.atan2(y2 - y1, x2 - x1), p = (d, s) => `${(x2 - Math.cos(a + d) * s).toFixed(1)},${(y2 - Math.sin(a + d) * s).toFixed(1)}`;
@@ -1777,25 +1688,6 @@ function draw() {
   svg.innerHTML = s;
 }
 
-function sync() {
-  range.value = Math.round(now / END * 1000);
-  draw();
-}
-
-function play() {
-  cancelAnimationFrame(raf);
-  if (reduce) { now = END; return sync(); }
-  const t0 = performance.now();
-  const step = t => {
-    now = Math.min(END, Math.max(0, (t - t0) / PLAY_MS * END));
-    sync();
-    if (now < END) raf = requestAnimationFrame(step);
-  };
-  now = 0;
-  sync();
-  raf = requestAnimationFrame(step);
-}
-
 function label() {
   svg.setAttribute('aria-label', mode === 2 ? '两次握手：服务器为旧 SYN 建立了连接，一直空等' : '三次握手：客户端回 RST，服务器释放半开的连接');
 }
@@ -1806,9 +1698,7 @@ root.querySelectorAll('[data-m]').forEach(b => b.addEventListener('click', () =>
   label();
   draw();
 }));
-root.querySelector('.play').addEventListener('click', play);
 range.addEventListener('input', () => {
-  cancelAnimationFrame(raf);
   now = range.value / 1000 * END;
   draw();
 });
@@ -1820,9 +1710,9 @@ label();
 </script>
 ```
 
-客户端能认出这个确认不是自己要的，但两次握手下服务器发完就单方面算连上了，客户端没机会表态。多出来的第三步，就是留给它最终确认或发 RST 拒绝的。
+客户端认得出这个确认不是自己要的，但两次握手下，服务器发完就单方面算连上了，客户端没机会表态。多出来的第三步，就是留给它确认或者发 RST 拒绝的。
 
-关闭连接时，两个发送方向各自独立关：
+关闭连接时，两个方向各自独立关：
 
 ```text
 客户端 → 服务器   FIN
@@ -1832,51 +1722,46 @@ label();
 客户端 → 服务器   ACK       客户端进入 TIME_WAIT
 ```
 
-一方发 FIN 表示“没有要发的数据了”，另一方可能还有数据没发完，先回 ACK，等自己发完再发 FIN，所以是四步。如果服务器刚好也没数据要发，中间的 ACK 和 FIN 也能合成一个包。
+一方发 FIN 表示“没有要发的数据了”，另一方可能还没发完，先回 ACK，等自己发完再发 FIN，所以是四步。如果服务器刚好也没数据要发，中间的 ACK 和 FIN 也能合成一个包。
 
-先关的一方回完最后一个 ACK 后还要等 `2 MSL` 才释放，这叫 `TIME_WAIT`。MSL 是包在网络里的最长存活时间，RFC 定为 2 分钟，Linux 直接把 `TIME_WAIT` 写死成 60 秒。要等两个原因：一是最后那个 ACK 万一丢了，对端重发 FIN 时这边还得在场补回；二是等够时间让旧连接留在路上的包过期，不会混进下一条复用同端口的新连接。
+先关的一方回完最后一个 ACK 还要等 `2 MSL` 才释放，这叫 `TIME_WAIT`。MSL 是包在网络里的最长存活时间，RFC 定为 2 分钟，Linux 直接把 `TIME_WAIT` 写死成 60 秒。等有两个原因：最后那个 ACK 万一丢了，对端重发 FIN 时这边还得在场；旧连接留在路上的包也要等够时间过期，才不会混进下一条复用同端口的连接。
 
 ## 拥塞控制：在看不见路况时试探带宽
 
-接收方的缓冲区有限，每个 ACK 里会带上剩余空位，叫接收窗口，发送方在途数据不能超过它。上层读得慢、空位变少，发送方就自动降速，这叫**流量控制**，保护的是接收方。
+接收方的缓冲区有限，每个 ACK 里会带上剩余空位，叫接收窗口，发送方在途数据不能超过它。上层读得慢，空位变少，发送方就自动降速，这叫**流量控制**，保护的是接收方。
 
-中间链路也会堵。路由器队列满了只会悄悄丢包，不会通知谁减速。大家一见丢包就拼命重传，很快就会把网络塞瘫。1986 年互联网真出过这事，劳伦斯伯克利实验室到几百米外的加州大学伯克利分校，吞吐量从 32 kbps 跌到了 40 bps。
+中间链路也会堵。路由器队列满了只会悄悄丢包，大家一见丢包就拼命重传，很快就会把网络塞瘫。1986 年真出过这事，劳伦斯伯克利实验室到几百米外的加州大学伯克利分校，吞吐量从 32 kbps 跌到了 40 bps。
 
-1988 年，Van Jacobson 给 TCP 加上了**拥塞控制**。发送方自己维护拥塞窗口 `cwnd`，在途数据同时受限于接收窗口和 `cwnd`。由于不知道路有多宽，只能靠试探：
+1988 年，Van Jacobson 给 TCP 加上了**拥塞控制**。发送方自己维护拥塞窗口 `cwnd`，在途数据同时受接收窗口和 `cwnd` 限制。路有多宽不知道，只能试探：
 
-- **慢启动**：从很小起步（现在通常 10 个包），每过一个往返翻倍。名字叫慢，指数增长涨得很快。
+- **慢启动**：从很小起步（现在通常 10 个包），每过一个往返翻倍。名字叫慢，涨得很快。
 - **拥塞避免**：超过阈值后改为每往返加 1。阈值最初很高，丢包后改成当时窗口的一半。
-- **丢包处理**：出现丢包说明堵了，窗口砍半再慢慢加。若严重到超时，窗口直接打回起点重新慢启动。
+- **丢包处理**：出现丢包说明堵了，窗口砍半再慢慢加。严重到超时，窗口直接打回起点重新慢启动。
 
-这种线性加、乘性减的策略叫 AIMD，画出来是一把锯齿：
+线性加、乘性减，叫 AIMD，画出来是一把锯齿：
 
-```render html title="示意：窗口和容量都按包数算，窗口从 1 起步；超过容量的那个来回算丢包"
+```render html title="窗口和容量都按包数算，窗口从 1 起步，超过容量就丢包"
 <style>
-  .cw { --blue: #356f9b; font-size: 13px; line-height: 1.5; font-variant-ligatures: none; }
-  :root[data-theme="dark"] .cw { --blue: #95bfdc; }
+  .cw { font-size: 13px; line-height: 1.5; font-variant-ligatures: none; }
   .top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 20px; }
-  .key { min-height: 38px; padding: 0 14px; border: 1px solid var(--rule-strong); border-radius: 6px; background: var(--bg-raised); box-shadow: 0 2px 0 var(--rule); color: var(--text); font-size: 13px; cursor: pointer; }
-  .key:hover { border-color: var(--text); }
-  .key[aria-pressed="true"] { border-color: var(--blue); color: var(--blue); }
   .ctl { display: flex; align-items: center; gap: 10px; flex: 1 1 200px; max-width: 340px; color: var(--muted); }
   .ctl output { min-width: 1.6em; color: var(--text); font: 600 14px var(--font-mono); }
-  .ctl input { flex: 1; min-height: 36px; margin: 0; accent-color: var(--accent); }
   .cw svg { display: block; width: 100%; height: auto; margin-top: 10px; overflow: visible; }
   .grid { stroke: var(--rule); }
   .axis { stroke: var(--rule-strong); }
   .tick { fill: var(--muted); font: 11px var(--font-mono); }
-  .ax { fill: var(--muted); font-size: 12px; }
+  .ax { fill: var(--muted); font-size: 12px; paint-order: stroke; stroke: var(--bg); stroke-width: 4px; stroke-linejoin: round; }
   .ax.mono { font-family: var(--font-mono); }
   .cap { stroke: var(--text); stroke-width: 1.4; stroke-dasharray: 5 4; }
-  .cap-lab { fill: var(--text); font-size: 12px; }
+  .cap-lab { fill: var(--text); font-size: 12px; paint-order: stroke; stroke: var(--bg); stroke-width: 4px; stroke-linejoin: round; }
   .f1 { fill: none; stroke: var(--accent); stroke-width: 2.2; stroke-linejoin: round; }
   .f2 { fill: none; stroke: var(--blue); stroke-width: 2.2; stroke-linejoin: round; }
   .sum { fill: none; stroke: var(--muted); stroke-width: 1.2; stroke-dasharray: 1 3; }
   .drop { fill: var(--bg); stroke-width: 1.6; }
   .drop.a { stroke: var(--accent); }
   .drop.b { stroke: var(--blue); }
-  .phase { fill: var(--muted); font-size: 12px; }
-  .lab2 { fill: var(--blue); font-size: 12px; }
+  .phase { fill: var(--muted); font-size: 12px; paint-order: stroke; stroke: var(--bg); stroke-width: 4px; stroke-linejoin: round; }
+  .lab2 { fill: var(--blue); font-size: 12px; paint-order: stroke; stroke: var(--bg); stroke-width: 4px; stroke-linejoin: round; }
 </style>
 <section class="cw" aria-label="拥塞窗口随时间的变化：慢启动翻倍，之后每个来回加一，丢包砍半">
   <div class="top">
@@ -1917,14 +1802,14 @@ function render() {
   for (let v = 0; v <= YMAX; v += 20) s += `<line class="grid" x1="${L}" x2="${width - R}" y1="${y(v)}" y2="${y(v)}"/><text class="tick" x="${L - 6}" y="${y(v) + 4}" text-anchor="end">${v}</text>`;
   for (let r = 0; r <= ROUNDS; r += narrow ? 16 : 8) s += `<text class="tick" x="${x(r)}" y="${H - B + 16}" text-anchor="middle">${r}</text>`;
   s += `<line class="axis" x1="${L}" x2="${width - R}" y1="${y(0)}" y2="${y(0)}"/>`;
-  s += `<text class="ax" x="${width - R}" y="${H - 2}" text-anchor="end">来回次数</text><text class="ax mono" x="${L + 6}" y="${T + 2}" dominant-baseline="hanging">cwnd</text>`;
   s += `<line class="cap" x1="${L}" x2="${width - R}" y1="${y(cap)}" y2="${y(cap)}"/>`;
-  s += `<text class="cap-lab" x="${width - R}" y="${y(cap) - 6}" text-anchor="end">容量</text>`;
   if (two) s += `<polyline class="sum" points="${sum.map(([r, v]) => `${x(r)},${y(v)}`).join(' ')}"/>`;
   flows.forEach((f, i) => {
     s += `<polyline class="f${i + 1}" points="${f.pts.map(([r, v]) => `${x(r)},${y(v)}`).join(' ')}"/>`;
     f.drops.forEach(([r, v]) => { s += `<circle class="drop ${i ? 'b' : 'a'}" cx="${x(r)}" cy="${y(v)}" r="3.2"/>`; });
   });
+  s += `<text class="ax" x="${width - R}" y="${H - 2}" text-anchor="end">来回次数</text><text class="ax mono" x="${L + 6}" y="${T + 2}" dominant-baseline="hanging">cwnd</text>`;
+  s += `<text class="cap-lab" x="${width - R}" y="${y(cap) - 6}" text-anchor="end">容量</text>`;
   // 标出第一段慢启动
   const first = flows[0].drops[0];
   if (first) s += `<text class="phase" x="${x(first[0]) + 8}" y="${y(6)}">慢启动</text>`;
@@ -1947,25 +1832,21 @@ new ResizeObserver(([entry]) => {
 
 最左边陡的那段是慢启动，冲过容量触发首次丢包才停。之后每个齿都是一格格加到丢包，再一刀砍半。
 
-点开“第二条连接”，让两条连接走同一段路。一起丢包砍半时，它们的差距缩小一半，接着一起加 1 差距不变，几个来回下来就会自动收敛到平分带宽，全程不需要互相协调。
+两条连接走同一段路时，一起丢包砍半，差距就缩小一半，接着一起加 1，差距不变，几个来回下来会自动收敛到平分带宽，不需要互相协调。
 
-现在 Linux 默认用 CUBIC，窗口按三次函数增长，在又宽又长的线路上恢复更快。Google 的 BBR 换了思路，不等丢包，而是直接估计带宽和最小延迟，按估算出的速度发送。
+现在 Linux 默认用 CUBIC，窗口按三次函数增长，在又宽又长的线路上恢复更快。Google 的 BBR 换了思路，不等丢包，直接估计带宽和最小延迟，按估出的速度发。
 
 ## DNS：把域名翻译成 IP
 
-前面说的都得先知道对方的 IP。可没人记得住 `203.0.113.10`，平时用的是 `www.example.com`，负责把域名翻译成 IP 的就是 **DNS**。
+前面都假设已经知道对方的 IP。可没人记得住 `203.0.113.10`，平时用的是 `www.example.com`，把域名翻译成 IP 的是 **DNS**。
 
-全世界域名太多还天天在变，放不进一台服务器，所以 DNS 按层级从右往左分开管。根服务器知道每个顶级域（`com`、`cn`、`org` 等）归谁管，`com` 的服务器知道 `example.com` 归谁管，只有 `example.com` 自己的服务器才知道 `www.example.com` 的具体地址。每一级都不包揽，只负责把你指给下一级。
+全世界域名太多，放不进一台服务器，所以 DNS 按层级从右往左分开管。根服务器知道每个顶级域（`com`、`cn`、`org` 等）归谁管，`com` 的服务器知道 `example.com` 归谁管，只有 `example.com` 自己的服务器才知道 `www.example.com` 的具体地址。
 
-你的电脑不会亲自跑完这一圈，而是把问题交给**递归解析器**，由它逐级去查，拿到结果再交回来。解析器通常是运营商的，也可以换成 `223.5.5.5`、`8.8.8.8` 这类公共 DNS。找谁问是 DHCP 发地址时一起告诉电脑的，家用路由器常把自己报上去，收到后再转给运营商：
+你的电脑不会亲自跑完这一圈，它把问题交给**递归解析器**，由它逐级去查。解析器通常是运营商的，也可以换成 `223.5.5.5`、`8.8.8.8` 这类公共 DNS：
 
 ```render html
 <style>
-  .dn { --blue: #356f9b; font-size: 13px; line-height: 1.5; font-variant-ligatures: none; }
-  :root[data-theme="dark"] .dn { --blue: #95bfdc; }
-  .seg { display: flex; flex-wrap: wrap; gap: 0 18px; }
-  .seg button { min-height: 40px; padding: 4px 0; border: 0; border-bottom: 2px solid var(--rule); background: none; color: var(--muted); font-size: 14px; cursor: pointer; }
-  .seg button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
+  .dn { font-size: 13px; line-height: 1.5; font-variant-ligatures: none; }
   .dn svg { display: block; width: 100%; height: auto; margin-top: 12px; overflow: visible; }
   .life { stroke: var(--rule-strong); stroke-width: 1.4; }
   .life.idle { stroke: var(--rule); stroke-dasharray: 2 4; }
@@ -2060,15 +1941,15 @@ show(0, false);
 </script>
 ```
 
-每条结果都带一个 TTL，标明能缓存多少秒（和 IP 头的 TTL 只是同名，两码事）。根和 `com` 的指引一般能缓存两天，热门域名的 IP 在解析器里几乎常年命中缓存，真正从根问起的时候很少。修改域名解析后常要等一阵才生效，也是各地缓存还没过期。
+每条结果都带一个 TTL，标明能缓存多少秒（和 IP 头的 TTL 只是同名）。根和 `com` 的指引一般能缓存两天，热门域名的 IP 在解析器里几乎常年命中，真正从根问起的时候很少。改了域名解析要等一阵才生效，也是因为各地缓存还没过期。
 
-根服务器只有 13 个名字（`a.root-servers.net` 到 `m.root-servers.net`），背后是分布在全球的上千台机器。它们靠 Anycast 运作，同一个地址在全球多地同时通过 BGP 宣告，查询包自然落到最近的那台。
+根服务器只有 13 个名字（`a.root-servers.net` 到 `m.root-servers.net`），背后是分布在全球的上千台机器。它们靠 Anycast 运作，同一个地址在多地同时通过 BGP 宣告，查询包自然落到最近的那台。
 
-DNS 查询默认走 UDP 53 端口，明文且不验证来源，路上谁都能看到你在查什么，也能抢先回个假答案。为了补短板，后来有了给结果加签名的 DNSSEC，以及把查询装进加密连接的 DoH 和 DoT。
+DNS 查询默认走 UDP 53 端口，明文且不验证来源，路上谁都能看到你在查什么，也能抢先回个假答案。后来有了给结果加签名的 DNSSEC，以及把查询装进加密连接的 DoH 和 DoT。
 
 ## HTTP：浏览器与服务器的对话
 
-IP 拿到了，TCP 也连上了，浏览器可以正式发请求了。HTTP/1.1 报文是一段可读的纯文本：
+IP 拿到了，TCP 也连上了，浏览器可以发请求了。HTTP/1.1 报文是一段可读的纯文本：
 
 ```http
 GET / HTTP/1.1
@@ -2077,7 +1958,7 @@ Accept: text/html
 
 ```
 
-服务器回的响应格式也差不多：
+响应的格式也差不多：
 
 ```http
 HTTP/1.1 200 OK
@@ -2088,24 +1969,19 @@ Content-Length: 1256
 <html>...
 ```
 
-第一行是方法和路径（或者状态码），接着一行一个头，空一行后是正文。常见状态码里，200 表示成功，404 是没找到，301 是重定向，500 是服务器内部出错。
+第一行是方法和路径（或者状态码），接着一行一个头，空一行后是正文。常见状态码里，200 是成功，404 是没找到，301 是重定向，500 是服务器内部出错。
 
-请求头里的 `Host` 看着多余，连接都已经建好了，干嘛还要报域名？因为同一个 IP 上常常跑着成百上千个网站，服务器得靠它分清你找的是哪一个。
+请求头里的 `Host` 看着多余，连接都建好了，干嘛还要报域名？因为同一个 IP 上常常跑着很多网站，服务器得靠它分清你找的是哪一个。
 
-HTTP 本身是无状态的，每个请求相互独立。网站要记住你已经登录，就会在响应里下发一个 Cookie，浏览器之后每次请求再原样带回去。
+HTTP 是无状态的，每个请求相互独立。网站要记住你已经登录，就在响应里下发一个 Cookie，浏览器之后每次请求再原样带回去。
 
-HTTP/1.1 在一条连接上同一时刻只能跑一个请求，前一个响应没收完，后一个就得排队。一个网页动辄上百个资源，浏览器只好对同一网站同时开好几条连接。HTTP/2 把一条连接分成多条流，把请求和响应切块交错发送，一条连接就能并发跑很多请求。
+HTTP/1.1 在一条连接上同一时刻只能跑一个请求，前一个响应没收完，后一个就得排队。一个网页动辄上百个资源，浏览器只好对同一网站同时开好几条连接。HTTP/2 把一条连接分成多条流，请求和响应切块交错发送，一条连接就能并发跑很多请求。
 
-但这把 TCP 的队头阻塞放大了。TCP 只认字节顺序，不知道哪些字节属于哪个请求，丢一个包，后面到的不管属于谁全得干等。于是 HTTP/3 换掉了 TCP，改用跑在 UDP 上的 **QUIC**。QUIC 自己实现编号、确认和重传，每个请求一条独立的流，各自按序交付、互不拖累：
+这把 TCP 的队头阻塞放大了。TCP 只认字节顺序，不知道哪些字节属于哪个请求，丢一个包，后面到的不管属于谁全得干等。HTTP/3 换掉了 TCP，改用跑在 UDP 上的 **QUIC**，自己实现编号、确认和重传，每个请求一条独立的流，各自按序交付：
 
-```render html title="示意：三个请求的数据轮流发，一格一个包，从左到右是到达的先后；3 号丢了，重传的那份最后才到"
+```render html title="一格一个包，从左到右按到达先后；3 号丢了，重传的那份最后才到"
 <style>
   .hb { font-size: 13px; line-height: 1.5; font-variant-ligatures: none; }
-  .top { display: flex; align-items: center; gap: 14px; }
-  .key { flex: none; min-height: 38px; padding: 0 14px; border: 1px solid var(--rule-strong); border-radius: 6px; background: var(--bg-raised); box-shadow: 0 2px 0 var(--rule); color: var(--text); font-size: 13px; cursor: pointer; }
-  .key:hover { border-color: var(--text); }
-  .scrub { display: flex; flex: 1; min-width: 0; max-width: 360px; align-items: center; gap: 10px; color: var(--muted); }
-  .scrub input { flex: 1; min-width: 0; min-height: 36px; margin: 0; accent-color: var(--accent); }
   .panes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 22px 32px; margin-top: 14px; }
   @media (max-width: 600px) { .panes { grid-template-columns: minmax(0, 1fr); } }
   .head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 0 12px; margin-bottom: 6px; color: var(--muted); }
@@ -2122,13 +1998,13 @@ HTTP/1.1 在一条连接上同一时刻只能跑一个请求，前一个响应�
   .legend .p { width: 18px; height: 14px; }
 </style>
 <section class="hb" aria-label="三个请求共用一条 TCP 连接时，丢一个包，后面到的数据不管是谁的都得等；QUIC 里只有丢包的那个请求在等">
-  <div class="top">
-    <button type="button" class="key play">播放</button>
-    <label class="scrub"><span>时间</span><input type="range" min="0" max="10" step="1" value="9" aria-label="时间：到了第几个包"/></label>
-  </div>
   <div class="panes">
     <div class="pane" data-p="tcp"><div class="head"><b>HTTP/2 · 一条 TCP 连接</b><span>浏览器拿到 <output></output></span></div></div>
     <div class="pane" data-p="quic"><div class="head"><b>HTTP/3 · QUIC</b><span>浏览器拿到 <output></output></span></div></div>
+  </div>
+  <div class="timeline" data-ms="6600">
+    <button type="button" class="play" aria-label="播放"></button>
+    <input type="range" min="0" max="10" step="1" value="9" aria-label="到了第几个包" />
   </div>
   <div class="legend">
     <span><i class="p done"></i>交给了浏览器</span>
@@ -2138,14 +2014,13 @@ HTTP/1.1 在一条连接上同一时刻只能跑一个请求，前一个响应�
 </section>
 <script>
 const N = 9, LOST = 3, END = N + 1, NAMES = ['CSS', 'JS', '图片'];
-const root = document.querySelector('.hb'), range = root.querySelector('input'), playKey = root.querySelector('.play');
-const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const root = document.querySelector('.hb'), range = root.querySelector('input');
 const el = (tag, className, text = '') => Object.assign(document.createElement(tag), { className, textContent: text });
 // 包轮流属于三个请求：1 号是 CSS 的，2 号是 JS 的，3 号是图片的，4 号又是 CSS 的
 const rowOf = n => (n - 1) % NAMES.length;
 // 每一列是一个时刻：前 9 列是 1 到 9 号依次到达，最后一列是重传的 3 号
 const COLS = Array.from({ length: END }, (_, c) => (c < N ? c + 1 : LOST));
-let t = N, timer = 0;
+let t = N;
 
 const panes = [...root.querySelectorAll('.pane')].map(pane => {
   const cells = [];
@@ -2183,51 +2058,23 @@ function render() {
     });
     out.textContent = `${got} / ${N}`;
   }
-  range.value = t;
 }
 
-function stop() {
-  clearTimeout(timer);
-  timer = 0;
-}
-function tick() {
-  t++;
-  render();
-  if (t >= END) return stop();
-  // 重传到之前多停一会儿
-  timer = setTimeout(tick, t === N ? 1800 : 550);
-}
-function play() {
-  stop();
-  if (reduce) { t = END; return render(); }
-  t = 0;
-  render();
-  timer = setTimeout(tick, 550);
-}
-
-playKey.addEventListener('click', play);
-range.addEventListener('input', () => { stop(); t = Number(range.value); render(); });
+range.addEventListener('input', () => { t = Number(range.value); render(); });
 render();
 </script>
 ```
 
-3 号包装的是图片数据。左边 HTTP/2 里，CSS 和 JS 后面的包已经到了却被它挡住交不出去；右边 QUIC 里只有图片自己在等。
+3 号包装的是图片数据。HTTP/2 里，CSS 和 JS 后面的包已经到了，却被它挡住交不出去；QUIC 里只有图片自己在等。
 
 ## 拆开一个真实的数据包
 
-前面那个 GET 请求真正发出去时，网卡上走的字节流长这样：
+前面那个 GET 请求真正发出去时，网卡上走的字节是这样：
 
 ```render html
 <style>
-  .by { --blue: #356f9b; font-size: 13px; line-height: 1.5; font-variant-ligatures: none; }
-  :root[data-theme="dark"] .by { --blue: #95bfdc; }
+  .by { font-size: 13px; line-height: 1.5; font-variant-ligatures: none; }
   .top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 20px; }
-  .seg { display: flex; flex-wrap: wrap; gap: 0 18px; }
-  .seg button { min-height: 40px; padding: 4px 0; border: 0; border-bottom: 2px solid var(--rule); background: none; color: var(--muted); font-size: 14px; cursor: pointer; }
-  .seg button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
-  .key { min-height: 38px; padding: 0 14px; border: 1px solid var(--rule-strong); border-radius: 6px; background: var(--bg-raised); box-shadow: 0 2px 0 var(--rule); color: var(--text); font-size: 13px; cursor: pointer; }
-  .key:hover { border-color: var(--text); }
-  .key[aria-pressed="true"] { border-color: var(--accent); color: var(--accent-ink); }
   .dump { display: grid; grid-template-columns: auto auto auto; justify-content: start; gap: 0 14px; margin-top: 14px; font: 13px/1 var(--font-mono); }
   .off, .hex, .asc { display: grid; gap: 3px 0; }
   .off { color: var(--faint); }
@@ -2401,11 +2248,13 @@ render();
 </script>
 ```
 
-一层套一层，每一层只看自己的头。交换机看 MAC，路由器看 IP，操作系统看端口，浏览器看 HTTP。这就是**分层**，上层不管下层怎么送，下层也不用看懂上层装了什么。所以同一个 HTTP 能跑在 Wi‑Fi、5G 和光纤上，以太网帧里也能装 IPv6 或其他协议。
+一层套一层，每一层只看自己的头。交换机看 MAC，路由器看 IP，操作系统看端口，浏览器看 HTTP。这就是**分层**，上层不管下层怎么送，下层也不用看懂上层装了什么，同一个 HTTP 能跑在 Wi‑Fi、5G 和光纤上。
 
-教科书常把这套整理成五层：应用层、传输层、网络层、链路层和物理层。交换机在链路层，常叫二层设备；路由器在网络层，叫三层设备。OSI 模型是七层，多出的表示层和会话层在实际协议栈里基本都并进了应用层。
+换成 HTTPS 也是一样，只是最后那段载荷变成了密文，以太网、IP、TCP 头照样是明文。路上的人仍然知道你在和哪个 IP 的 443 端口通信，只是看不到内容。
 
-把五层画出来，最窄的一截正好是中间的 IP 层：
+教科书常把它们整理成五层：应用层、传输层、网络层、链路层和物理层。交换机在链路层，叫二层设备；路由器在网络层，叫三层设备。OSI 模型是七层，多出的表示层和会话层在实际协议栈里基本都并进了应用层。
+
+把五层画出来，最窄的一截是中间的 IP：
 
 ```render html
 <style>
@@ -2472,36 +2321,27 @@ new ResizeObserver(([entry]) => {
 </script>
 ```
 
-任何底层网络只要能送 IP 包就能接进来，任何应用只要会收发 IP 包就能跑在所有网络上。做通信线路的和写上层应用的不用打交道，5G 和短视频可以各自演进。
-
-反过来，这截细腰也最难改，因为全世界都压在它上面。IPv6 推了二十多年依然不容易，难就难在这里。
-
-换成 HTTPS 也是同样一层层套，只是最后那段载荷变成了密文，以太网、IP、TCP 头照样是明文。路上的人仍然知道你在和哪个 IP 的 443 端口通信，只是看不到具体内容。
+任何底层网络只要能送 IP 包就能接进来，任何应用只要会收发 IP 包就能跑在所有网络上。反过来，这截细腰也最难改，因为全世界都压在它上面，IPv6 推了二十多年依然不容易，难就难在这里。
 
 ## HTTPS：防止路上的人窃听与篡改
 
-走明文 HTTP 时，路上每一跳都能读也能改。咖啡馆的 Wi‑Fi 和沿途路由器都能看见你提交的密码，早些年还有运营商往明文网页里插广告。
+走明文 HTTP 时，路上每一跳都能读也能改。咖啡馆的 Wi‑Fi 和沿途路由器都能看见你提交的密码，早些年还有运营商往网页里插广告。
 
-加密本身倒不难，双方握着同一把密钥，用 AES 这类对称加密既快又安全。难的是你和一台素未谋面的服务器，如何在全程可能被窃听的线路上商量出一把只有你们俩知道的密钥？
+双方握着同一把密钥，用 AES 这类对称加密既快又安全。难的是你和一台素未谋面的服务器，怎么在可能被窃听的线路上商量出一把只有你们俩知道的密钥？
 
-**Diffie–Hellman**（DH）密钥交换解决的正是这件事。拿调颜料打比方，把颜料混在一起容易，混好后几乎分不开：
+**Diffie–Hellman**（DH）密钥交换解决的就是这件事。拿调颜料打比方，混在一起容易，混好后几乎分不开：
 
-1. 双方先公开约定一种公共色，路上的人也能看到。
-2. 两边各自偷偷挑一种私密色，绝不告诉别人。
+1. 双方公开约定一种公共色，路上的人也能看到。
+2. 两边各自偷偷挑一种私密色。
 3. 各自把私密色混进公共色，把混好的那桶发给对方。
-4. 收到对方发来的那桶后，再把自己的私密色混进去。
+4. 收到对方的那桶后，再把自己的私密色混进去。
 
-两边最后得到的都是“公共色 + 你的 + 我的”，完全一样。偷听者手里只有公共色和两桶混好的颜料，就算把两桶倒在一起，里面公共色也多了一份，颜色对不上：
+两边最后得到的都是“公共色 + 你的 + 我的”。偷听者手里只有公共色和两桶混好的颜料，就算把两桶倒在一起，里面的公共色也多了一份，颜色对不上：
 
 ```render html
 <style>
   .dh { font-size: 13px; line-height: 1.5; font-variant-ligatures: none; }
   .top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 20px; }
-  .seg { display: flex; flex-wrap: wrap; gap: 0 18px; }
-  .seg button { min-height: 40px; padding: 4px 0; border: 0; border-bottom: 2px solid var(--rule); background: none; color: var(--muted); font-size: 14px; cursor: pointer; }
-  .seg button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
-  .key { min-height: 38px; padding: 0 14px; border: 1px solid var(--rule-strong); border-radius: 6px; background: var(--bg-raised); box-shadow: 0 2px 0 var(--rule); color: var(--text); font-size: 13px; cursor: pointer; }
-  .key:hover { border-color: var(--text); }
   .dh svg { display: block; width: 100%; height: auto; margin-top: 12px; overflow: visible; }
   .who { fill: var(--text); font-size: 14px; font-weight: 600; text-anchor: middle; }
   .who.eve { fill: var(--accent-ink); }
@@ -2617,15 +2457,15 @@ $$
 B^a \bmod p = g^{ab} \bmod p = A^b \bmod p
 $$
 
-代组小数字试试，$p=23$、$g=5$、$a=6$、$b=15$，算出 $A=8$、$B=19$，两边最后都得到 $2$。偷听者知道 $p$、$g$、$A$、$B$，想反推 $a$ 得解离散对数。只要参数够大（$p$ 取两千多位，或者换成椭圆曲线），就算不动了。
+比如 $p=23$、$g=5$、$a=6$、$b=15$，算出 $A=8$、$B=19$，两边最后都得到 $2$。偷听者知道 $p$、$g$、$A$、$B$，想反推 $a$ 得解离散对数，只要参数够大（$p$ 取两千多位，或者换成椭圆曲线），就算不动了。
 
-但它只能防偷听，防不了冒充。把图切到“中间人”看看，攻击者不光听还会把包掉包，分别跟你和服务器各做一次交换。两边都以为在跟对面加密说话，结果全在跟中间人说，他解开看完再加密转出去，谁都察觉不到。
+但它防不了冒充。中间人可以把包掉包，分别跟你和服务器各做一次交换。两边都以为在跟对面加密说话，结果全在跟中间人说，他解开看完再加密转出去，谁都察觉不到。
 
-所以还得确认对面到底是谁，这靠**数字签名**和**证书**。
+所以还得确认对面是谁，这靠**数字签名**和**证书**。
 
-签名用一对公私钥，私钥自己留着，公钥公开。私钥签过的东西谁拿公钥都能验真伪，没有私钥却签不出来。握手时服务器用私钥给发出的 DH 数据签名，中间人换掉的数据就拿不出这个签名。
+签名用一对公私钥，私钥自己留着，公钥公开。私钥签过的东西谁拿公钥都能验真伪，没有私钥却签不出来。握手时服务器用私钥给自己发出的 DH 数据签名，中间人换掉的数据就拿不出这个签名。
 
-可公钥本身凭什么可信？中间人也能自己生成一对密钥冒充服务器。所以公钥要装进证书里，写明“`www.example.com` 的公钥是这个”，由证书颁发机构（CA）签名背书，CA 的公钥又由上一级 CA 签，一直追溯到根证书：
+可公钥本身凭什么可信？中间人也能自己生成一对密钥冒充服务器。所以公钥要装进证书里，写明“`www.example.com` 的公钥是这个”，由证书颁发机构（CA）签名，CA 的公钥又由上一级 CA 签，一直追溯到根证书：
 
 ```text
 根证书             装在操作系统和浏览器里
@@ -2633,7 +2473,7 @@ $$
    └─ www.example.com   由中间证书签名，里面是服务器的公钥
 ```
 
-根证书一共一百多个，随操作系统和浏览器预装好，是整条信任链的起点。浏览器顺着链条一级级验签，再核对域名和有效期，都对上了才相信对面就是 `www.example.com`。
+根证书一共一百多个，随操作系统和浏览器预装好。浏览器顺着链条一级级验签，再核对域名和有效期，都对上了才相信对面就是 `www.example.com`。
 
 TLS 1.3 把这些步骤压进了一个往返里：
 
@@ -2644,13 +2484,13 @@ TLS 1.3 把这些步骤压进了一个往返里：
 客户端 → 服务器   Finished，紧跟着第一个 HTTP 请求
 ```
 
-DH 算出的共享密钥再派生出对称密钥，之后的数据全用 AES 或 ChaCha20 加密。
+DH 算出的共享密钥再派生出对称密钥，之后的数据用 AES 或 ChaCha20 加密。
 
-不过握手开头仍有一样信息是明文的，ClientHello 里会用 SNI 写明你想访问的域名，好让同一个 IP 上的不同网站各自出示对应证书。所以路上的人仍知道你在访问哪个网站，只是看不到内容。正在推广的 ECH 就是用来把这一段也加密的。
+握手开头仍有一样信息是明文的，ClientHello 里会用 SNI 写明你想访问的域名，好让同一个 IP 上的不同网站各自出示对应证书。所以路上的人仍知道你在访问哪个网站。正在推广的 ECH 就是用来把这一段也加密的。
 
 ## 回到浏览器地址栏
 
-现在可以把开头那件事完整串一遍了。地址栏敲下 `https://www.example.com` 回车，底层大致按这个顺序走：
+地址栏敲下 `https://www.example.com` 回车，底层大致按这个顺序走：
 
 1. 查 DNS，拿到 `203.0.113.10`。
 2. 对比前缀发现目标不在本网络，要走默认网关，先用 ARP 查出网关的 MAC。
@@ -2660,17 +2500,13 @@ DH 算出的共享密钥再派生出对称密钥，之后的数据全用 AES 或
 6. 发 HTTP 请求，拿回 HTML。
 7. 浏览器解析 HTML，发现还要 CSS、JS 和图片，接着发更多请求。
 
-整套流程里最花时间的是往返次数，数据大小倒在其次。每次握手、每次依赖前一步的请求都得等一个往返，隔着太平洋一个往返就是 150 毫秒：
+最花时间的是往返次数，数据大小倒在其次。每次握手、每次依赖前一步的请求都得等一个往返，隔着太平洋一个往返就是 150 毫秒：
 
 ```render html
 <style>
   .wf { font-size: 13px; line-height: 1.5; font-variant-ligatures: none; }
-  .seg { display: flex; flex-wrap: wrap; gap: 0 18px; }
-  .seg button { min-height: 40px; padding: 4px 0; border: 0; border-bottom: 2px solid var(--rule); background: none; color: var(--muted); font-size: 14px; cursor: pointer; }
-  .seg button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
   .ctl { display: flex; align-items: center; gap: 10px; max-width: 420px; margin-top: 6px; color: var(--muted); }
   .ctl output { min-width: 4.2em; color: var(--text); font: 600 14px var(--font-mono); }
-  .ctl input { flex: 1; min-height: 36px; margin: 0; accent-color: var(--accent); }
   .wf svg { display: block; width: 100%; height: auto; margin-top: 8px; overflow: visible; }
   .row { fill: var(--text); font: 13px var(--font-mono); dominant-baseline: central; }
   .grid { stroke: var(--rule); }
@@ -2751,11 +2587,11 @@ new ResizeObserver(([entry]) => {
 </script>
 ```
 
-一个 100 KB 的网页在 100 Mbps 宽带上传完只要 8 毫秒。想让网页加载更快，要么减少往返次数，要么把单次往返变短。
+一个 100 KB 的网页在 100 Mbps 宽带上传完只要 8 毫秒。想更快，要么减少往返次数，要么把单次往返变短。
 
 减少往返靠协议演进。TLS 1.3 把握手从两个往返压到一个；QUIC 把传输和加密握手合成一次，访问过的网站还能 0-RTT，第一个包里就直接带上请求。
 
-把往返变短的话，光速改不了，就只能把内容搬近。CDN 在各地机房、甚至运营商机房里放好网站副本，DNS 按你的位置返回最近那台的地址。所以打开大网站时，内容多半就在同一座城市里，一个往返只要几毫秒。
+把往返变短的话，光速改不了，只能把内容搬近。CDN 在各地机房放好网站副本，DNS 按你的位置返回最近那台的地址，一个往返只要几毫秒。
 
 ## 参考资料
 

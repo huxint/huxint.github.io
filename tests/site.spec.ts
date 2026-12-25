@@ -102,7 +102,7 @@ test('标签页可以筛选标签并进入标签详情', async ({ page }) => {
 
   const search = page.getByRole('searchbox');
   await search.fill('FixtureTag');
-  await expect(page.getByRole('status')).toHaveText('找到 1 个标签。');
+  await expect(page.getByRole('status')).toHaveText('1 个');
   await expect(page.locator('[data-tag-item]:visible')).toHaveCount(1);
 
   await page.locator('[data-tag-item]:visible').click();

@@ -40,6 +40,6 @@ bindGroupFilter({
   empty: document.querySelector<HTMLElement>('[data-sticker-empty]')!,
   cleanQuery: (query) => query.replaceAll(':', ''),
   onUpdate(query, shown) {
-    count.textContent = query ? `找到 ${shown} 个。` : total;
+    count.textContent = query ? `${shown} 个` : total;
   },
 });

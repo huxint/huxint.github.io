@@ -2,7 +2,7 @@
 title: "美团笔试：两数乘积的最大因子数"
 description: "10 道大模型题、1 道算法题、1 道 AI Coding。记录一下那道求两数乘积最大因子数的题。"
 pubDate: 2026-10-14
-updatedDate: 2026-10-20
+updatedDate: 2026-12-26
 tags: ["秋招", "面试复盘", "算法", "数论", "C++"]
 ---
 
@@ -12,77 +12,57 @@ tags: ["秋招", "面试复盘", "算法", "数论", "C++"]
 
 ## 题意
 
-题目给一个长度为 $n$ 的正整数数组 $a$，$n\le 1000$，$a_i\le 10^9$。选两个下标 $i,j$，求 $a_i a_j$ 的因子个数的最大值。
+给一个长度为 $n$ 的正整数数组 $a$，$n\le1000$，$a_i\le10^9$。选两个下标 $i,j$（可以相同），求 $a_ia_j$ 的因子个数的最大值。
 
-如果一个正整数的质因数分解为
+## 乘积有多少个因子
 
-$$
-x=p_1^{e_1}p_2^{e_2}\cdots p_k^{e_k},
-$$
-
-那么它的正因子个数为
+把一个数分解成 $x=p_1^{e_1}p_2^{e_2}\cdots p_k^{e_k}$，它的因子就是每个质数各选一个指数，$p_t$ 可以选 $0$ 到 $e_t$，所以个数是
 
 $$
 d(x)=\prod_{t=1}^{k}(e_t+1).
 $$
 
-每个质因子的指数可以从 $0$ 取到 $e_t$，有 $e_t+1$ 种选法；不同质数之间互不影响，所以直接乘起来就行。
-
-对于两个数的乘积，只需要把相同质因子的指数相加。设质数 $p$ 在两个数中的指数分别为 $\alpha_p$、$\beta_p$，没有出现时指数为 $0$，则
+两个数相乘，相同质数的指数相加。设 $p$ 在两边的指数是 $\alpha_p$ 和 $\beta_p$，没有就算 $0$：
 
 $$
-d(a_i a_j)=\prod_{p\mid a_i a_j}(\alpha_p+\beta_p+1).
+d(a_ia_j)=\prod_{p\mid a_ia_j}(\alpha_p+\beta_p+1).
 $$
 
-## 先把每个数拆开
-
-$n\le 1000$，枚举所有数对完全来得及。关键不是枚举，而是别每枚举一对就重新分解一次乘积。
-
-乘积最大能到 $10^{18}$，但每个原数最多只有 $10^9$。先把每个 $a_i$ 分解好，后面只合并指数，就省掉了分解大数这一步。
-
-按原记录允许 $i=j$，枚举 $0\le i\le j<n$；合并两份指数表，取最大计数。
-
-以 $12\times18=2^3\times3^3$ 为例。点选表中一个因子，看它对应哪组指数：
+以 $12\times18$ 为例，格子里是 216 的全部因子，蓝色的步子来自 12，绿色的来自 18：
 
 ```render html
 <style>
-  .divisor-lab { --two: #386f9b; --three: #36755d; padding-block: 8px; }
-  :root[data-theme="dark"] .divisor-lab { --two: #8ebce2; --three: #8ac9ab; }
-  .divisor-product { margin: 0 0 20px; text-align: center; font: 22px var(--font-mono); }
-  .divisor-product .two { color: var(--two); } .divisor-product .three { color: var(--three); }
-  .divisor-choices { display: grid; grid-template-columns: 48px repeat(4, minmax(0, 1fr)); gap: 4px; width: min(100%, 420px); margin-inline: auto; }
-  .divisor-choices small { display: flex; align-items: baseline; justify-content: center; min-height: 34px; padding-top: 10px; color: var(--three); font: 13px var(--font-mono); }
-  .divisor-choices .divisor-row { color: var(--two); }
-  .divisor-choices button { min-height: 44px; padding: 0; border: 0; border-bottom: 1px solid var(--rule); border-radius: 0; background: none; font: 16px var(--font-mono); cursor: pointer; }
-  .divisor-choices button[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent-ink); border-color: var(--accent); }
-  .divisor-choice { display: block; margin-top: 22px; text-align: center; font-size: 15px; }
+  .dv { max-width: 420px; margin-inline: auto; text-align: center; }
+  .dv p { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 28px; margin: 0; font-size: 15px; }
+  .a { color: var(--blue); } .b { color: var(--green); }
+  .grid { display: grid; grid-template-columns: 52px repeat(4, minmax(0, 1fr)); margin: 10px 0 12px; }
+  .grid > * { position: relative; display: grid; place-items: center; height: 46px; }
+  .grid i { border-top: 1px solid var(--rule); font: normal 16px var(--font-mono); }
+  .h { color: var(--muted); font-size: 14px; }
+  .from-a::after, .from-b::after { content: ""; position: absolute; left: calc(50% + 15px); width: calc(100% - 30px); height: 2px; border-radius: 1px; background: var(--blue); }
+  .from-b::after { background: var(--green); }
+  .v::after { top: calc(50% + 14px); left: auto; width: 2px; height: calc(100% - 28px); }
 </style>
-<section class="divisor-lab" aria-label="从质因子指数的选择枚举 216 的因子">
-  <p class="divisor-product">$12 \times 18 = \htmlClass{two}{2^3} \times \htmlClass{three}{3^3}$</p>
-  <div class="divisor-choices"></div><output class="divisor-choice" aria-live="polite"></output>
+<section class="dv" aria-label="216 的 16 个因子排成 4 行 4 列，行是 2 的指数，列是 3 的指数">
+  <p><span class="a">$12 = 2^2 \times 3$</span><span class="b">$18 = 2 \times 3^2$</span></p>
+  <div class="grid">
+    <span></span><span class="h from-a">$3^0$</span><span class="h from-b">$3^1$</span><span class="h from-b">$3^2$</span><span class="h">$3^3$</span>
+    <span class="h v from-a">$2^0$</span><i>1</i><i>3</i><i>9</i><i>27</i>
+    <span class="h v from-a">$2^1$</span><i>2</i><i>6</i><i>18</i><i>54</i>
+    <span class="h v from-b">$2^2$</span><i>4</i><i>12</i><i>36</i><i>108</i>
+    <span class="h v">$2^3$</span><i>8</i><i>24</i><i>72</i><i>216</i>
+  </div>
+  <p>$(\htmlClass{a}{2} + \htmlClass{b}{1} + 1) \times (\htmlClass{a}{1} + \htmlClass{b}{2} + 1) = 16$</p>
 </section>
-<script>
-  const grid=document.querySelector('.divisor-choices');
-  let row=2, column=1;
-  function draw() {
-    grid.innerHTML='<span></span>'+[0,1,2,3].map(j=>`<small>$3^{${j}}$</small>`).join('')+[0,1,2,3].map(i=>`<small class="divisor-row">$2^{${i}}$</small>`+[0,1,2,3].map(j=>`<button type="button" data-cell="${i}:${j}" aria-pressed="${i===row&&j===column}" aria-label="2 的 ${i} 次方乘 3 的 ${j} 次方">${2**i*3**j}</button>`).join('')).join('');
-    document.querySelector('output').innerHTML=`$2^{${row}} \\times 3^{${column}} = ${2**row*3**column}$　·　$4 \\times 4 = 16$ 个因子`;
-    grid.querySelectorAll('button').forEach(button=>button.addEventListener('click',()=>{[row,column]=button.dataset.cell.split(':').map(Number);draw();grid.querySelector(`[data-cell="${row}:${column}"]`).focus({preventScroll:true});}));
-  }
-  draw();
-</script>
 ```
 
-分解表按质数排序，用双指针合并；相同质数的指数相加。
+## 先把每个数拆开
 
-每个分解表其实都很短。前 $9$ 个质数乘起来是 $223092870$，再乘上 $29$ 就超过 $10^9$ 了，所以一个数最多只有 $9$ 种不同质因子。两两合并时，最多也就扫 $18$ 项。
+$n\le1000$，枚举所有数对没有问题，但不能每枚举一对就重新分解一次乘积，它最大有 $10^{18}$。原来的每个数最多 $10^9$，先各自分解好，之后只合并指数。
+
+分解表按质数排序，用双指针合并，质数相同就把指数相加。前 9 个质数乘起来是 $223092870$，再乘 29 就超过 $10^9$ 了，所以一张表最多 9 项，合并一次最多扫 18 项。
 
 ## 代码
-
-下面按先读入 $n$，再读入 $n$ 个正整数的格式实现，输出最大的因子个数。
-
-<details>
-<summary>展开完整实现</summary>
 
 ```cpp
 #include <algorithm>
@@ -157,16 +137,8 @@ int main() {
 }
 ```
 
-</details>
-
-试除会把较小的质因子全部除干净。循环结束后如果还剩 $x>1$，它一定是质数，记一次就行。原数为 $1$ 时分解表为空，计数从 $1$ 开始，正好符合 $d(1)=1$。
+试除会把小的质因子除干净，循环结束后如果还剩 $x>1$，它一定是质数。$x=1$ 时分解表是空的，计数从 1 开始，正好是 $d(1)=1$。
 
 ## 复杂度
 
-设 $A=\max a_i$，每个数最多有 $k$ 种不同质因子：
-
-- 预处理分解的时间复杂度为 $O(n\sqrt A)$。
-- 枚举所有数对并合并的时间复杂度为 $O(n^2k)$。
-- 保存分解结果的空间复杂度为 $O(nk)$。
-
-在这道题的范围里，$\sqrt A\le 31623$、$k\le 9$，直接试除加双指针完全够用。
+设 $A=\max a_i$，每个数最多 $k$ 种质因子。分解是 $O(n\sqrt A)$，枚举并合并是 $O(n^2k)$，空间 $O(nk)$。这里 $\sqrt A\le31623$，$k\le9$，完全够用。

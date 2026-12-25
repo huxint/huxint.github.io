@@ -1,8 +1,8 @@
 ---
 title: "Transformer 是怎么知道“他”是小明的"
-description: "拿“小明累了，他想睡觉”这句话当例子，顺一遍 Transformer 的自注意力、多头机制、位置编码和编解码结构。"
+description: "拿“小明累了，他想睡觉”这句话当例子，顺一遍自注意力、多头、位置编码和编解码结构。"
 pubDate: 2026-09-06T10:00:00+08:00
-updatedDate: 2026-10-23
+updatedDate: 2026-12-26
 tags: ["机器学习", "论文笔记"]
 ---
 
@@ -10,56 +10,46 @@ tags: ["机器学习", "论文笔记"]
 
 “他”是谁？人不用多想就知道指小明，但模型得自己算出来。
 
-2017 年以前，翻译模型的主流是 RNN。它必须从左往右逐词读取，每读进一个新词，就把当前内容和历史一起压进同一个固定长度的向量再交给下一步。读到“他”的时候，“小明”的信息已经被覆盖更新过两轮了，句子一长，开头的内容越来越稀薄。更麻烦的是串行依赖，第 10 个词必须等第 9 个词算完，手头有再多 GPU 也只能排队。
+2017 年以前，翻译模型的主流是 RNN。它必须从左往右逐词读取，每读进一个新词，就把当前内容和历史一起压进同一个固定长度的向量，再交给下一步。读到“他”的时候，“小明”的信息已经被更新过两轮了，句子一长，开头的内容越来越稀薄。更麻烦的是串行，第 10 个词必须等第 9 个词算完，有再多 GPU 也只能排队。
 
-《Attention Is All You Need》去掉了这条循环链，让每个词直接去关注整句话里的所有词，自己决定看谁、分配多少权重。这样一来，“他”和“小明”隔多远都只差一步，所有位置还能放进 GPU 同时算。这个架构就是 Transformer，后来的 GPT 和 BERT 都是在这个基础上发展起来的。
+《Attention Is All You Need》去掉了这条循环链，让每个词直接去看整句话里的所有词，自己决定看谁、分配多少权重。“他”和“小明”隔多远都只差一步，所有位置还能放进 GPU 同时算。这个架构就是 Transformer，后来的 GPT 和 BERT 都建立在它上面。
 
-下面一直拿这五个词作例。为了顺口，下文统一说“词”，在真实模型里对应的通常是 token，可能是一个字，也可能是半个词，不影响理解核心过程。
+下面一直拿这五个词作例。真实模型里对应的通常是 token，可能是一个字，也可能是半个词，为了顺口都叫“词”。
 
 ## 注意力：带着问题去查
 
-每个词进模型时是一个向量 $x$。做注意力之前，先用三个可训练的矩阵，把它分别投影成三个新向量：
+每个词进模型时是一个向量 $x$。先用三个可训练的矩阵，把它分别投影成三个新向量：
 
 $$
 q=xW^Q,\qquad k=xW^K,\qquad v=xW^V.
 $$
 
-这三个向量可以类比成查资料，$q$（query）表示当前词想找什么，$k$（key）像是贴在每个词身上的索引标签、说明自己能提供什么特征，$v$（value）则是匹配上之后真正被提取出来的内容。三个矩阵都是在训练中学出来的。
+这像是查资料：$q$（query）是当前词想找什么，$k$（key）是贴在每个词身上的标签，说明自己能提供什么特征，$v$（value）是匹配上之后真正被取出来的内容。三个矩阵都是训练中学出来的。
 
-放到这句话里，“他”的 $q$ 大致在找前面指代人的词，“小明”的 $k$ 恰好带有这类特征。两个方向对得越准，“他”在汇总信息时就会越多地采纳“小明”的 $v$。
-
-把这些向量压到二维画出来。可以拖动左边图里 $q$ 的箭头，观察右边输出 $o$ 的变化：
+放到这句话里，“他”的 $q$ 大致在找前面指代人的词，“小明”的 $k$ 恰好带有这类特征。两个方向对得越准，“他”就会越多地采纳“小明”的 $v$。压到二维画出来是这样：
 
 ```render html title="二维示意，数值是编的；分数已经除以 √2"
 <style>
   .att { position: relative; font-size: 13px; line-height: 1.5; font-variant-ligatures: none; }
-  .who { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 16px; margin-bottom: 4px; }
-  .who > span { color: var(--muted); font-size: 12px; }
-  .who button { min-height: 38px; padding: 0 1px; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--muted); font-size: 15px; cursor: pointer; }
-  .who button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
+  .att .seg { margin-bottom: 10px; }
   .planes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 20px; }
   .plane p { margin: 0; color: var(--muted); font-size: 12px; text-align: center; }
   .plane p .katex { color: var(--text); font-size: 16px; }
   .plane svg { display: block; width: 100%; height: auto; overflow: visible; }
-  .k-plane { touch-action: pan-y; cursor: crosshair; }
-  .k-plane:focus { outline: none; }
-  .k-plane:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
+  .k-plane { cursor: crosshair; }
   .ring { fill: none; stroke: var(--rule-strong); stroke-dasharray: 2 4; }
   .hull { fill: color-mix(in srgb, var(--rule) 40%, transparent); stroke: var(--rule-strong); stroke-dasharray: 2 4; }
   .k-line { stroke: var(--rule-strong); stroke-width: 1.3; }
   .k-head { fill: var(--rule-strong); }
-  .label { fill: var(--muted); font-size: 13px; dominant-baseline: central; }
+  .label { fill: var(--muted); font-size: 13px; dominant-baseline: central; paint-order: stroke; stroke: var(--bg); stroke-width: 4px; stroke-linejoin: round; }
   .label.top { fill: var(--accent-ink); font-weight: 600; }
   .shadow { stroke: var(--accent); stroke-width: 4; opacity: .3; }
   .shadow.top { opacity: .85; }
   .perp { stroke: var(--accent); stroke-dasharray: 3 3; }
   .q-line { stroke: var(--accent); stroke-width: 2.6; stroke-linecap: round; }
   .q-head { fill: var(--accent); }
-  .knob { fill: var(--bg); stroke: var(--accent); stroke-width: 2; cursor: grab; touch-action: none; }
-  .hit { fill: transparent; cursor: grab; touch-action: none; }
-  .dragging .hit, .dragging .knob { cursor: grabbing; }
   .sym { fill: var(--accent-ink); font: italic 17px KaTeX_Math, var(--font-serif); dominant-baseline: central; text-anchor: middle; }
-  .sym.o { fill: var(--text); }
+  .sym.o { fill: var(--text); paint-order: stroke; stroke: var(--bg); stroke-width: 4px; stroke-linejoin: round; }
   .spring { stroke: var(--accent); stroke-linecap: round; }
   .v-dot { fill: var(--accent); stroke: var(--accent); }
   .o-dot { fill: var(--text); stroke: var(--bg); stroke-width: 2; }
@@ -80,11 +70,13 @@ $$
     .label { font-size: 12px; }
     .bar { gap: 8px; }
   }
+  .pad { position: relative; }
+  .pad .knob { color: var(--accent); }
 </style>
-<section class="att" aria-label="拖动 q，观察五个词的分数、权重和混合结果">
-  <div class="who" role="group" aria-label="谁的 q"><span>谁在查</span></div>
+<section class="att" aria-label="q 的方向和长短，决定五个词的分数、权重和混合结果">
+  <div class="seg" role="group" aria-label="谁的 q"><span>谁在查</span></div>
   <div class="planes">
-    <div class="plane"><p>用 $q$ 给每个 $k$ 打分</p><svg class="k-plane" tabindex="0" role="img"></svg></div>
+    <div class="plane"><p>用 $q$ 给每个 $k$ 打分</p><div class="pad"><svg class="k-plane" role="img"></svg><button type="button" class="knob" aria-label="q 的箭头"></button></div></div>
     <div class="plane"><p>按权重混合 $v$</p><svg class="v-plane" role="img"></svg></div>
   </div>
   <div class="bars"></div>
@@ -103,7 +95,7 @@ const MIN = .25, MAX = 2.4;
 
 const root = document.querySelector('.att');
 const kSvg = root.querySelector('.k-plane'), vSvg = root.querySelector('.v-plane');
-let who = 2, q = presets[who].slice(), size = 0, frame = 0;
+let who = 2, q = presets[who].slice(), size = 0;
 
 const f = n => n.toFixed(1);
 const unit = () => size / 2 / 2.6;
@@ -161,12 +153,12 @@ function render() {
   const len = Math.hypot(...q), turn = q[0] * K[best][1] - q[1] * K[best][0] > 0 ? 1 : -1;
   const side = [turn * q[1] / len, -turn * q[0] / len];
   k += `<text class="sym" x="${f(qx + side[0] * 16)}" y="${f(qy - side[1] * 16)}">q</text>`;
-  k += `<circle class="hit" cx="${f(qx)}" cy="${f(qy)}" r="22"/><circle class="knob" cx="${f(qx)}" cy="${f(qy)}" r="5.5"/>`;
+  knob.style.translate = `${f(qx)}px ${f(qy)}px`;
   kSvg.innerHTML = k;
-  kSvg.setAttribute('aria-label', `${words[who]}的 q，分数最高的是${words[best]}。方向键可旋转和伸缩`);
+  kSvg.setAttribute('aria-label', `${words[who]}的 q，分数最高的是${words[best]}`);
 
   const [ox, oy] = px(o);
-  let v = `<polygon class="hull" points="${vHull.map(p => px(p).map(f).join(',')).join(' ')}"/>`;
+  let names = '', v = `<polygon class="hull" points="${vHull.map(p => px(p).map(f).join(',')).join(' ')}"/>`;
   V.forEach((p, j) => {
     const [x, y] = px(p);
     v += `<line class="spring" x1="${f(ox)}" y1="${f(oy)}" x2="${f(x)}" y2="${f(y)}" stroke-width="${f(.6 + 3.4 * w[j])}" stroke-opacity="${(.12 + .5 * w[j]).toFixed(2)}"/>`;
@@ -176,9 +168,9 @@ function render() {
     const d = Math.hypot(...p) > .3 ? p.map(c => c / Math.hypot(...p)) : [.7, -.7];
     const [lx, ly] = [x + d[0] * (r + 14), y - d[1] * (r + 12)];
     v += `<circle class="v-dot" cx="${f(x)}" cy="${f(y)}" r="${f(r)}" fill-opacity="${(.18 + .55 * w[j]).toFixed(2)}"/>`;
-    v += `<text class="label${j === best ? ' top' : ''}" x="${f(lx)}" y="${f(ly)}" text-anchor="middle">${words[j]}</text>`;
+    names += `<text class="label${j === best ? ' top' : ''}" x="${f(lx)}" y="${f(ly)}" text-anchor="middle">${words[j]}</text>`;
   });
-  v += `<circle class="o-halo" cx="${f(ox)}" cy="${f(oy)}" r="11"/><circle class="o-dot" cx="${f(ox)}" cy="${f(oy)}" r="5"/>`;
+  v += names + `<circle class="o-halo" cx="${f(ox)}" cy="${f(oy)}" r="11"/><circle class="o-dot" cx="${f(ox)}" cy="${f(oy)}" r="5"/>`;
   v += `<text class="sym o" x="${f(ox + 15)}" y="${f(oy - 14)}">o</text>`;
   vSvg.innerHTML = v;
   vSvg.setAttribute('aria-label', `输出 o 被拉向${words[best]}的 v`);
@@ -188,52 +180,20 @@ function render() {
   root.querySelector('.sr').textContent = `${words[best]}的权重 ${(w[best] * 100).toFixed(0)}%`;
 }
 
-function setQ([x, y]) {
+const knob = root.querySelector('.knob');
+const move = glide({ x: q[0], y: q[1] }, ({ x, y }) => { q = [x, y]; if (size) render(); }, 11);
+function aim([x, y], now) {
   const len = Math.hypot(x, y) || 1, r = Math.min(MAX, Math.max(MIN, len));
-  q = [x / len * r, y / len * r];
-  render();
+  move({ x: x / len * r, y: y / len * r }, now);
 }
-
-function pointerQ(event) {
-  const box = kSvg.getBoundingClientRect(), scale = size / box.width;
-  return [((event.clientX - box.left) * scale - size / 2) / unit(), (size / 2 - (event.clientY - box.top) * scale) / unit()];
-}
-
-let dragging = false;
-kSvg.addEventListener('pointerdown', event => {
-  if (!event.target.matches('.hit, .knob')) return;
-  dragging = true;
-  kSvg.setPointerCapture(event.pointerId);
-  root.classList.add('dragging');
-  cancelAnimationFrame(frame);
-});
-kSvg.addEventListener('pointermove', event => { if (dragging) setQ(pointerQ(event)); });
-const stop = () => { dragging = false; root.classList.remove('dragging'); };
-kSvg.addEventListener('pointerup', stop);
-kSvg.addEventListener('pointercancel', stop);
-kSvg.addEventListener('click', event => { if (!event.target.matches('.hit, .knob')) setQ(pointerQ(event)); });
-kSvg.addEventListener('keydown', event => {
-  const angle = Math.atan2(q[1], q[0]), len = Math.hypot(...q);
-  const moves = { ArrowLeft: [5, 0], ArrowRight: [-5, 0], ArrowUp: [0, .1], ArrowDown: [0, -.1] };
-  if (!moves[event.key]) return;
-  event.preventDefault();
-  const [da, dl] = moves[event.key];
-  setQ(polar(angle / RAD + da, len + dl));
+const toQ = (x, y) => [(x - size / 2) / unit(), (size / 2 - y) / unit()];
+drag(knob, (x, y) => aim(toQ(x, y), true), (dx, dy) => aim(polar(Math.atan2(q[1], q[0]) / RAD - dx * 5, Math.hypot(...q) + dy * .1), true));
+kSvg.addEventListener('click', event => {
+  const box = kSvg.getBoundingClientRect();
+  aim(toQ(event.clientX - box.left, event.clientY - box.top));
 });
 
-function glide(to) {
-  cancelAnimationFrame(frame);
-  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return setQ(to);
-  const from = q.slice(), start = performance.now();
-  const step = now => {
-    const t = Math.min(1, (now - start) / 320), e = 1 - (1 - t) ** 3;
-    setQ([from[0] + (to[0] - from[0]) * e, from[1] + (to[1] - from[1]) * e]);
-    if (t < 1) frame = requestAnimationFrame(step);
-  };
-  frame = requestAnimationFrame(step);
-}
-
-const whoBox = root.querySelector('.who');
+const whoBox = root.querySelector('.seg');
 const buttons = words.map((word, j) => {
   const button = document.createElement('button');
   button.type = 'button';
@@ -241,7 +201,7 @@ const buttons = words.map((word, j) => {
   button.addEventListener('click', () => {
     who = j;
     buttons.forEach((b, i) => b.setAttribute('aria-pressed', String(i === who)));
-    glide(presets[j]);
+    aim(presets[j]);
   });
   whoBox.append(button);
   return button;
@@ -258,11 +218,11 @@ new ResizeObserver(([entry]) => {
 </script>
 ```
 
-整个注意力计算分三步。
+整个计算分三步。
 
-第一步是**打分**，拿 $q$ 分别和每个词的 $k$ 做点积。几何上，点积就是 $q$ 在 $k$ 方向上的投影长度再乘上 $k$ 的长度。方向越一致，投影越长，分数越高；方向相反时，分数就是负的。算完还要再除以 $\sqrt{d_k}$（$d_k$ 是向量维数，这里为 2），为什么要缩放，下一节马上解释。
+第一步是**打分**，拿 $q$ 分别和每个词的 $k$ 做点积。几何上，点积就是 $q$ 在 $k$ 方向上的投影长度再乘上 $k$ 的长度，方向越一致分数越高，方向相反分数是负的。算完还要除以 $\sqrt{d_k}$（$d_k$ 是向量维数，这里为 2），原因下一节解释。
 
-第二步是**分配权重**，用 softmax 把五个分数转成五个归一化权重：
+第二步是**分配权重**，用 softmax 把五个分数转成五个权重：
 
 $$
 w_j=\frac{e^{s_j}}{\sum_i e^{s_i}}.
@@ -272,19 +232,19 @@ $$
 
 第三步是**加权混合**，拿这组权重对五个 $v$ 求加权平均，得到 $o$，也就是“他”在这一层的输出。把权重想成质量的话，$o$ 刚好落在五个 $v$ 的重心上。
 
-默认状态下，“他”的 $q$ 指向“小明”附近，“小明”拿到 57% 的权重。“他”自己的 $v$ 几乎在原点，原本没什么信息，混合完之后 $o$ 明显偏到了“小明”的 $v$ 那一侧，“他”也就带上了小明的信息。
+“他”的 $q$ 指向“小明”附近，“小明”拿到 57% 的权重。“他”自己的 $v$ 几乎在原点，本来没什么信息，混合完之后 $o$ 明显偏到了“小明”的 $v$ 那一侧，“他”也就带上了小明的信息。
 
-在图上还可以顺手试两件事。把 $q$ 拉长，分差跟着放大，权重越来越集中到一个词上，$o$ 也会贴过去；把 $q$ 缩短，权重趋于平均，$o$ 往中间回拢。另外不管怎么拖，$o$ 都跑不出右边那块灰色区域，因为它只是几个 $v$ 的加权平均，只能落在这几个点围成的范围内。后面聊多头时还会用到这个性质。
+$q$ 越长，分差越大，权重越集中到一个词上，$o$ 也贴过去；$q$ 越短，权重越平均，$o$ 往中间回拢。但不管 $q$ 怎么变，$o$ 都跑不出那块灰色区域，因为它只是几个 $v$ 的加权平均，只能落在这几个点围成的范围内。后面讲多头时还会用到这一点。
 
 ## 分数为什么要缩小
 
-刚才拉长 $q$ 时，分布立刻变尖了。而在高维空间里，不用刻意拉长，这件事自己就会发生。
+$q$ 一拉长，分布就变尖。在高维空间里，不用刻意拉长，这件事自己就会发生。
 
-点积是逐维相乘再相加。论文脚注里算过，假设 $q$ 和 $k$ 的每个分量都是均值 0、方差 1 的独立随机变量，点积的方差就是 $d_k$，相加的项越多，结果越容易跑得很大。论文里用的 $d_k=64$，分数标准差就是 8，几个分数之间差出十几二十很常见。
+点积是逐维相乘再相加。论文脚注里算过，假设 $q$ 和 $k$ 的每个分量都是均值 0、方差 1 的独立随机变量，点积的方差就是 $d_k$。论文里用的 $d_k=64$，分数的标准差就是 8，几个分数之间差出十几二十很常见。
 
-softmax 对差距是指数敏感的。只要差出 20，$e^{20}$ 大约就是 5 亿倍，权重几乎全压给了最大的那一项，其他位置只剩零头。麻烦出在训练上——softmax 一旦这样饱和，输入再怎么动，输出几乎不变，传回去的梯度接近零，参数根本更新不动。论文里的说法是，softmax 被推进了“梯度极小的区域”。
+softmax 对差距是指数敏感的。差出 20，$e^{20}$ 大约就是 5 亿倍，权重几乎全压给了最大的那一项。麻烦出在训练上，softmax 一旦这样饱和，输入再怎么动，输出几乎不变，传回去的梯度接近零，参数更新不动。论文里的说法是，softmax 被推进了“梯度极小的区域”。
 
-除以 $\sqrt{d_k}$ 就能把方差拉回 1。拖动下面的维数滑块，对比一下缩放前后的差别：
+除以 $\sqrt{d_k}$ 就能把方差拉回 1：
 
 ```render html title="示意：6 个分数，标准差随维数按平方根增长"
 <style>
@@ -297,7 +257,7 @@ softmax 对差距是指数敏感的。只要差出 20，$e^{20}$ 大约就是 5 
   .dk svg { display: block; width: 100%; overflow: visible; }
   .lane { stroke: var(--rule); }
   .zero { stroke: var(--rule-strong); }
-  .tick { fill: var(--faint); font: 10px var(--font-mono); text-anchor: middle; }
+  .tick { fill: var(--faint); font: 11px var(--font-mono); text-anchor: middle; }
   .dot { fill: var(--rule-strong); stroke: var(--bg); stroke-width: 1.5; }
   .dot.max { fill: var(--accent); }
   .stack { display: flex; height: 28px; overflow: hidden; }
@@ -308,7 +268,7 @@ softmax 对差距是指数敏感的。只要差出 20，$e^{20}$ 大约就是 5 
   .dk-controls { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px 12px; align-items: center; margin-top: 16px; color: var(--muted); }
   .dk-controls output { color: var(--text); font: 13px var(--font-mono); text-align: right; }
   .dk-controls .katex { font-size: 15px; }
-  .dk-controls input { grid-column: 1 / -1; width: 100%; min-height: 36px; margin: 0; accent-color: var(--accent); }
+  .dk-controls input { grid-column: 1 / -1; }
 </style>
 <section class="dk" aria-label="维数越高，不缩放的 softmax 越接近只选一个">
   <div class="dk-grid">
@@ -369,22 +329,21 @@ new ResizeObserver(([entry]) => {
 </script>
 ```
 
-$d_k=64$ 时，没缩放的那一行已经把 99% 的权重给了同一个词。除过之后变成 39%、22%、16%……分数高低排序没变，但分布还留着余地，梯度也能正常传回去。
+$d_k=64$ 时，没缩放的那一行已经把 99% 的权重给了同一个词。除过之后变成 39%、22%、16%……高低排序没变，但还留着余地，梯度也能正常传回去。
 
 ## 一整句一起算
 
-刚才只盯着“他”看，实际计算时五个词是同时在做同一件事，各自拿自己的 $q$ 去和所有 $k$ 打分。把五个 $q$ 摞成矩阵 $Q$，$k$ 摞成 $K$，$v$ 摞成 $V$，整句话的注意力就缩成了一个式子：
+刚才只盯着“他”看，实际计算时五个词同时在做同一件事，各自拿自己的 $q$ 去和所有 $k$ 打分。把五个 $q$ 摞成矩阵 $Q$，$k$ 摞成 $K$，$v$ 摞成 $V$，整句话的注意力就缩成了一个式子：
 
 $$
 \operatorname{Attention}(Q,K,V)=\operatorname{softmax}\left(\frac{QK^\top}{\sqrt{d_k}}\right)V.
 $$
 
-$QK^\top$ 相当于一张两两配对的乘法表，行头是每个词的 $q$，列头是每个词的 $k$，格子里填两者的点积。点一下任意格子，可以看到它的分数和权重怎么算出来的：
+$QK^\top$ 相当于一张两两配对的乘法表，行头是每个词的 $q$，列头是每个词的 $k$，格子里填两者的点积：
 
-```render html title="和第一张图同一组二维向量；格子里大字是权重，小字是分数"
+```render html title="格子里大字是权重，小字是分数"
 <style>
-  .tbl { --row: #356f9b; --col: #3a7a5c; position: relative; font-size: 13px; line-height: 1.4; font-variant-ligatures: none; }
-  :root[data-theme="dark"] .tbl { --row: #95bfdc; --col: #8cc9ac; }
+  .tbl { --row: var(--blue); --col: var(--green); position: relative; font-size: 13px; line-height: 1.4; font-variant-ligatures: none; }
   .grid { display: grid; grid-template-columns: 6.6em repeat(5, minmax(0, 1fr)) 6.4em; gap: 3px; }
   .head { display: flex; flex-direction: column; justify-content: center; min-width: 0; padding: 4px 2px; color: var(--muted); text-align: center; }
   .head b { color: var(--text); font-size: 14px; font-weight: 500; }
@@ -398,7 +357,7 @@ $QK^\top$ 相当于一张两两配对的乘法表，行头是每个词的 $q$，
   .tag .sym .katex { font-size: 14px; }
   .cell { position: relative; display: flex; flex-direction: column; justify-content: center; align-items: center; min-width: 0; min-height: 46px; padding: 0; border: 0; border-radius: 3px; background: color-mix(in srgb, var(--accent) calc(var(--w) * 70%), transparent); color: var(--text); cursor: pointer; }
   .cell b { font: 500 14px var(--font-mono); }
-  .cell small { color: var(--muted); font: 10px var(--font-mono); }
+  .cell small { color: var(--muted); font: 11px var(--font-mono); }
   .cell:hover { box-shadow: inset 0 0 0 1px var(--rule-strong); }
   .cell.on { box-shadow: inset 0 0 0 2px var(--accent-ink); }
   .cell:focus-visible { outline-offset: 2px; }
@@ -504,19 +463,19 @@ refresh(false);
 </script>
 ```
 
-这张表要按行读。第 3 行就是第一张图里的“他”，可以看到它给“小明”分了 57%。整张表并不对称，因为“他”看“小明”用的是“他”的 $q$ 和“小明”的 $k$，反过来则是“小明”的 $q$ 和“他”的 $k$，四个不同的向量，分数自然不一样。
+这张表要按行读。第 3 行就是“他”，它给“小明”分了 57%。整张表并不对称，“他”看“小明”用的是“他”的 $q$ 和“小明”的 $k$，反过来则是“小明”的 $q$ 和“他”的 $k$，四个不同的向量，分数自然不一样。
 
-每一行各自做 softmax 后加起来都是 100%，再拿这行权重对五个 $v$ 做加权平均，就是这个词的输出 $o$。
+每一行各自做 softmax，加起来都是 100%，再拿这行权重对五个 $v$ 做加权平均，就是这个词的输出 $o$。
 
-整个计算里没有任何一步要等前一个词先算完，无非就是两次矩阵乘法，GPU 一次就能并发算完。即便句子有一千个词，算一张 $1000\times 1000$ 的表也照样一次并行过完，RNN 那种必须排队的链条就这样没了。代价则是表的尺寸按词数的平方涨，句子越长越贵，后来很多长文本优化都是冲着这个问题去的。
+整个计算里没有任何一步要等前一个词先算完，无非就是两次矩阵乘法。句子有一千个词，算一张 $1000\times 1000$ 的表也照样一次过完，RNN 那种必须排队的链条就这样没了。代价是表的尺寸按词数的平方涨，句子越长越贵，后来很多长文本优化都是冲着这个问题去的。
 
 ## 多头：一个平均数装不下两件事
 
-回到第一张图的限制。“他”往往需要同时关注两件事，既要找指代对象（小明），又要看这人怎么了（累了）。但一组权重只能产出一个加权平均 $o$，两边都要就只能各分一部分权重，$o$ 会落在两点中间，哪边都不够纯粹。
+“他”往往需要同时关注两件事，既要找指代对象（小明），又要看这人怎么了（累了）。但一组权重只能产出一个加权平均 $o$，两边都要就只能各分一部分权重，$o$ 会落在两点中间，哪边都不够纯粹。
 
-论文里用一句话点破了这个问题：“With a single attention head, averaging inhibits this.” 单个头只做一次平均，确实很难同时顾上两头。
+论文里用一句话点破了这个问题：“With a single attention head, averaging inhibits this.”
 
-多头注意力的思路很直接，多准备几套独立的 $W^Q$、$W^K$、$W^V$。每套算一个头，各自打分、算权重、加权混合，最后把几个头的输出首尾拼接起来，再乘一个矩阵 $W^O$ 做融合：
+多头注意力的办法是多准备几套独立的 $W^Q$、$W^K$、$W^V$。每套算一个头，各自打分、算权重、加权混合，最后把几个头的输出首尾拼接起来，再乘一个矩阵 $W^O$ 做融合：
 
 $$
 \begin{aligned}
@@ -525,15 +484,11 @@ $$
 \end{aligned}
 $$
 
-关键在于输出是拼起来的，而不是再平均起来。切换下面的“一个头”和“两个头”对比一下：
+关键在于输出是拼起来的，没有再平均：
 
-```render html title="示意：权重和向量都是编的，其他三个词分到的权重略去"
+```render html title="示意：数值是编的，其他三个词分到的权重略去"
 <style>
-  .mh { --h2: #356f9b; font-size: 13px; line-height: 1.5; font-variant-ligatures: none; }
-  :root[data-theme="dark"] .mh { --h2: #95bfdc; }
-  .seg { display: flex; gap: 18px; margin-bottom: 6px; }
-  .seg button { min-height: 40px; padding: 4px 0; border: 0; border-bottom: 2px solid var(--rule); background: none; color: var(--muted); font-size: 14px; cursor: pointer; }
-  .seg button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
+  .mh { --h2: var(--blue); font-size: 13px; line-height: 1.5; font-variant-ligatures: none; }
   .mh svg { display: block; width: 100%; height: auto; overflow: visible; }
   .word { fill: var(--muted); font-size: 16px; text-anchor: middle; dominant-baseline: central; }
   .word.me { fill: var(--text); font-weight: 650; }
@@ -542,7 +497,7 @@ $$
   .arc { fill: none; stroke-linecap: round; }
   .arc.h1 { stroke: var(--accent); }
   .arc.h2 { stroke: var(--h2); stroke-dasharray: 7 4; }
-  .pct { font: 11px var(--font-mono); text-anchor: middle; }
+  .pct { font: 11px var(--font-mono); text-anchor: middle; paint-order: stroke; stroke: var(--bg); stroke-width: 4px; stroke-linejoin: round; }
   .pct.h1 { fill: var(--accent-ink); }
   .pct.h2 { fill: var(--h2); }
   .pct.tag { font: 12px var(--font-sans); text-anchor: start; }
@@ -552,18 +507,18 @@ $$
   .v { fill: var(--muted); }
   .v.h1 { fill: var(--accent); }
   .v.h2 { fill: var(--h2); }
-  .vl { fill: var(--muted); font-size: 12px; dominant-baseline: central; text-anchor: middle; }
+  .vl { fill: var(--muted); font-size: 12px; dominant-baseline: central; text-anchor: middle; paint-order: stroke; stroke: var(--bg); stroke-width: 4px; stroke-linejoin: round; }
   .vl.h1 { fill: var(--accent-ink); }
   .vl.h2 { fill: var(--h2); }
   .seglink { stroke: var(--text); stroke-dasharray: 3 3; stroke-opacity: .5; }
   .o-dot { fill: var(--text); stroke: var(--bg); stroke-width: 2; }
   .o-halo { fill: none; stroke: var(--text); stroke-opacity: .35; }
-  .sym { fill: var(--text); font: italic 16px KaTeX_Math, var(--font-serif); dominant-baseline: central; }
+  .sym { fill: var(--text); font: italic 16px KaTeX_Math, var(--font-serif); dominant-baseline: central; paint-order: stroke; stroke: var(--bg); stroke-width: 4px; stroke-linejoin: round; }
   .sym tspan { font: 11px KaTeX_Main, var(--font-serif); font-style: normal; }
   .split { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 2px 12px; align-items: center; margin-top: 10px; color: var(--muted); }
   .split[hidden] { display: none; }
   .split output { color: var(--text); font: 12px var(--font-mono); white-space: nowrap; }
-  .split input { grid-column: 1 / -1; width: 100%; min-height: 36px; margin: 0; accent-color: var(--accent); }
+  .split input { grid-column: 1 / -1; }
   @media (max-width: 480px) {
     .heads { gap: 0 10px; }
     .word { font-size: 14px; }
@@ -685,19 +640,19 @@ new ResizeObserver(([entry]) => {
 </script>
 ```
 
-选“一个头”时，滑块怎么拖，$o$ 都只能在“小明”和“累了”之间那条线段上移动，多给小明一点，就必然少给累了一点。切到“两个头”后，两个头各有一套加起来是 100% 的权重，还各有各的 $W^V$，同一个词在两个头里的 $v$ 也不一样。于是头 1 的 $o_1$ 可以贴着小明，头 2 的 $o_2$ 可以贴着累了，拼起来后两份信息都在，后面的 $W^O$ 想怎么组合都行。
+只有一个头时，权重怎么分，$o$ 都只能在“小明”和“累了”之间那条线段上移动，多给小明一点，就必然少给累了一点。两个头各有一套加起来是 100% 的权重，还各有各的 $W^V$，同一个词在两个头里的 $v$ 也不一样。于是头 1 的 $o_1$ 可以贴着小明，头 2 的 $o_2$ 可以贴着累了，拼起来后两份信息都在，后面的 $W^O$ 想怎么组合都行。
 
-论文的 base 模型用 8 个头。主干输入是 512 维，每个头先投影到 64 维子空间里算注意力，算完把 8 个 64 维输出拼回 512 维。总计算量和一个 512 维的单头差不多，却能同时从 8 个视角看上下文。
+论文的 base 模型用 8 个头。输入是 512 维，每个头先投影到 64 维子空间里算注意力，再把 8 个 64 维输出拼回 512 维。总计算量和一个 512 维的单头差不多，却能同时从 8 个角度看上下文。
 
-论文做过对照实验，同样计算量下只用一个头，翻译的 BLEU 分数会低 0.9；头拆得太多（32 个，每头 16 维）效果也会变差。至于每个头学会关注什么，不需要人工指定，全靠训练自己分化。论文附录可视化过几个头，有的头会把 its 高权重连到它指代的 Law 上，行为很像指代消解。
+论文做过对照实验，同样计算量下只用一个头，翻译的 BLEU 分数会低 0.9；头拆得太多（32 个，每头 16 维）效果也会变差。每个头学会关注什么，不需要人工指定，全靠训练自己分化。论文附录可视化过几个头，有的头会把 its 高权重连到它指代的 Law 上，很像指代消解。
 
 ## 位置：注意力分不清顺序
 
-回头看第一张图和注意力公式，里面只有向量的方向和点积，根本没有“谁在前、谁在后”。
+注意力公式里只有向量的方向和点积，根本没有“谁在前、谁在后”。
 
-如果把句子改成“他累了，小明想睡觉”，“小明”的 $q$、$k$、$v$ 一个数都不变，“他”也一样，每个词分给别人的权重和算出来的 $o$ 全都原样不动，只是换了个顺序。纯注意力对词序是不敏感的，在它眼里，这两句话就是同一袋词。
+如果把句子改成“他累了，小明想睡觉”，“小明”的 $q$、$k$、$v$ 一个数都不变，“他”也一样，每个词分给别人的权重和算出来的 $o$ 全都原样不动，只是换了个顺序。在纯注意力眼里，这两句话就是同一袋词。
 
-所以得显式把位置信息加进去。论文的办法很直接，给每个位置准备一个和词向量一样长的位置向量，在输入时逐维相加：
+所以得把位置信息加进去。论文的办法很直接，给每个位置准备一个和词向量一样长的位置向量，在输入时逐维相加：
 
 $$
 \text{输入}=\text{词向量}+\text{位置向量}.
@@ -705,12 +660,11 @@ $$
 
 同一个词放在不同位置，输入向量就不再一样，算出来的 $q$、$k$、$v$ 也跟着区分开来。
 
-这组位置向量怎么构造？论文用了不同频率的正弦和余弦。我觉得最好懂的看法，是把它当成一排钟表指针，每两维对应一根指针，位置每往后走一格，每根指针转过一个固定角度，越靠后的指针转得越慢。拖动下面的“位置”滑块看看：
+这组位置向量怎么构造？论文用了不同频率的正弦和余弦。我觉得最好懂的看法，是把它当成一排钟表指针，每两维对应一根，位置每往后走一格，每根指针转过一个固定角度，越靠后的转得越慢：
 
-```render html title="按论文公式算的 16 维位置编码；数字是每根指针转一圈要走的位置数"
+```render html title="16 维位置编码，数字是每根指针转一圈要走的位置数"
 <style>
-  .pe { --neg: #356f9b; font-size: 13px; line-height: 1.5; font-variant-ligatures: none; }
-  :root[data-theme="dark"] .pe { --neg: #95bfdc; }
+  .pe { --neg: var(--blue); font-size: 13px; line-height: 1.5; font-variant-ligatures: none; }
   .clocks { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 10px 6px; }
   .clock { text-align: center; }
   .clock svg { display: block; width: 100%; max-width: 76px; height: auto; margin: 0 auto; overflow: visible; }
@@ -724,14 +678,14 @@ $$
   .map svg { display: block; width: 100%; height: auto; overflow: visible; }
   .pair { stroke: var(--bg); stroke-width: 1.5; }
   .cursor { fill: none; stroke: var(--text); stroke-width: 1.5; }
-  .axis-label { fill: var(--faint); font: 10px var(--font-mono); }
+  .axis-label { fill: var(--faint); font: 11px var(--font-mono); }
   .legend { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 16px; margin-top: 4px; color: var(--muted); font-size: 12px; }
   .legend span { display: inline-flex; align-items: center; gap: 6px; }
   .legend i { width: 28px; height: 8px; }
   .legend .scale { background: linear-gradient(90deg, var(--neg), transparent, var(--accent)); }
   .pe-controls { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px 12px; align-items: center; margin-top: 12px; color: var(--muted); }
   .pe-controls output { color: var(--text); font: 13px var(--font-mono); text-align: right; }
-  .pe-controls input { grid-column: 1 / -1; width: 100%; min-height: 36px; margin: 0; accent-color: var(--accent); }
+  .pe-controls input { grid-column: 1 / -1; }
   @media (max-width: 520px) {
     .clocks { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   }
@@ -810,9 +764,9 @@ new ResizeObserver(([entry]) => {
 </script>
 ```
 
-最快的指针 6 步转完一圈，相邻两个位置一眼就能分开；最慢的要两万多步才转一圈，在一句话的范围里几乎不动，管的是远距离位置。就像看表要同时看秒针、分针和时针，单看哪一根都会周期重复，一组指针合起来，每个位置就对应一组独一无二的读数。
+最快的指针 6 步转完一圈，相邻两个位置一眼就能分开；最慢的要两万多步才转一圈，在一句话的范围里几乎不动，管的是远距离的位置。单看哪一根都会周期重复，一组指针合起来，每个位置就对应一组独一无二的读数。
 
-它还有个好性质，从任意位置往后挪 3 步，每根指针都只是多转一个固定角度，跟起点在哪无关，“偏移 3 步”成了一个固定的线性旋转。论文推测这能让模型更容易学会按相对位置查找，再加上它有可能外推到比训练时更长的句子，就选了这个方案。论文也测过直接把位置向量当参数去学，效果几乎一样（BLEU 25.7 对比 25.8）。
+它还有个好性质，从任意位置往后挪 3 步，每根指针都只是多转一个固定角度，跟起点在哪无关。论文推测这能让模型更容易学会按相对位置查找，再加上它有可能外推到比训练时更长的句子，就选了这个方案。论文也测过直接把位置向量当参数去学，效果几乎一样（BLEU 25.7 对比 25.8）。
 
 <details>
 <summary>原论文的位置编码公式</summary>
@@ -830,7 +784,7 @@ $pos$ 是从 0 开始的位置下标，$d_{\text{model}}$ 是向量维数，$i$ 
 
 ## 编码器和解码器
 
-论文做的是机器翻译。人工翻译通常是先把原文通读一遍，再一边写译文一边回头对照原文。Transformer 的结构正好分成对应的编码器和解码器两半：
+论文做的是机器翻译。人翻译时通常先把原文通读一遍，再一边写译文一边回头对照原文，Transformer 的结构也分成对应的两半：
 
 ```render html title="每个小方阵：行是谁在读，列是被读的，涂色的格子能读"
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 380 404" width="380" role="img" aria-label="编码器读整句原文；解码器先读自己写过的前缀，再用交叉注意力读编码器的输出">
@@ -886,7 +840,7 @@ $pos$ 是从 0 开始的位置下标，$d_{\text{model}}$ 是向量维数，$i$ 
 
 编码器负责读原文，由 6 层叠起来。每层两步，先做一次多头自注意力让每个词参考整句，再过一个前馈网络，对每个位置单独做两层非线性变换（512 维升到 2048 再降回来）。两步外面都套了残差连接（把输入加回输出）和 LayerNorm。六层跑完，原文的每个位置都得到了融合上下文的向量。
 
-解码器负责写译文，同样 6 层，每层三步。第一步是带掩码的自注意力，读已经写出来的译文上文，只能往前看；第二步是交叉注意力，公式和自注意力一样，只是 $q$ 来自解码器，$k$ 和 $v$ 来自编码器的最终输出，相当于写译文时回头查原文；第三步还是前馈网络。
+解码器负责写译文，同样 6 层，每层三步。第一步是带掩码的自注意力，读已经写出来的译文，只能往前看；第二步是交叉注意力，公式和自注意力一样，只是 $q$ 来自解码器，$k$ 和 $v$ 来自编码器的最终输出，相当于写译文时回头查原文；第三步还是前馈网络。
 
 最后一层的输出乘上词表映射矩阵、再过一次 softmax，就是词表里每个词作为下一个词的概率分布。
 
@@ -902,14 +856,8 @@ $pos$ 是从 0 开始的位置下标，$d_{\text{model}}$ 是向量维数，$i$ 
 <style>
   .dec { font-size: 13px; line-height: 1.4; font-variant-ligatures: none; }
   .bar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 16px; margin-bottom: 10px; }
-  .seg { display: flex; gap: 18px; }
-  .seg button { min-height: 40px; padding: 4px 0; border: 0; border-bottom: 2px solid var(--rule); background: none; color: var(--muted); font-size: 14px; cursor: pointer; }
-  .seg button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
   .keys { display: flex; gap: 8px; }
   .keys[hidden] { display: none; }
-  .key { min-height: 38px; padding: 0 12px; border: 1px solid var(--rule-strong); border-radius: 6px; background: var(--bg-raised); box-shadow: 0 2px 0 var(--rule); color: var(--text); font-size: 13px; cursor: pointer; }
-  .key[aria-pressed="true"] { border-color: var(--accent); color: var(--accent-ink); }
-  .key:disabled { cursor: default; opacity: .4; }
   .rows { display: grid; grid-template-columns: 5.4em repeat(10, minmax(9px, 20px)) 1.8em 6em; gap: 3px; align-items: center; width: fit-content; max-width: 100%; margin: 0 auto; }
   .rows > .h { color: var(--faint); font-size: 11px; }
   .rows > .h.span { grid-column: 2 / span 10; text-align: center; }
@@ -945,9 +893,12 @@ $pos$ 是从 0 开始的位置下标，$d_{\text{model}}$ 是向量维数，$i$ 
       <button type="button" data-mode="gen" aria-pressed="false">生成</button>
     </div>
     <div class="keys train-keys"><button type="button" class="key peek-key" aria-pressed="false">去掉掩码</button></div>
-    <div class="keys gen-keys" hidden><button type="button" class="key reset">重来</button><button type="button" class="key step">下一步 ›</button></div>
   </div>
   <div class="rows" role="table"></div>
+  <div class="timeline gen-keys" data-ms="6000" hidden>
+    <button type="button" class="play" aria-label="播放"></button>
+    <input type="range" min="0" max="10" step="1" value="0" aria-label="写了几个词" />
+  </div>
   <p class="note" aria-live="polite"></p>
 </section>
 <script>
@@ -956,7 +907,7 @@ const targets = [...inputs.slice(1), '<eos>'];
 const N = inputs.length;
 const root = document.querySelector('.dec');
 const rows = root.querySelector('.rows'), note = root.querySelector('.note');
-const peekKey = root.querySelector('.peek-key'), stepKey = root.querySelector('.step');
+const peekKey = root.querySelector('.peek-key'), slider = root.querySelector('input');
 let mode = 'train', peek = false, focus = 5, done = 0;
 
 function render() {
@@ -983,7 +934,6 @@ function render() {
   root.querySelector('.gen-keys').hidden = !gen;
   peekKey.setAttribute('aria-pressed', String(peek));
   peekKey.textContent = peek ? '加回掩码' : '去掉掩码';
-  stepKey.disabled = gen && done >= N;
   note.innerHTML = gen
     ? `<span>前向<b>${done}</b>次</span><span>${done >= N ? '写完了' : `第 ${done + 1} 行等着上一行的结果`}</span>`
     : `<span>前向<b>1</b>次，同时得到<b>${N}</b>个预测</span><span>${peek ? '每一行都能看到下一格，也就是自己的答案' : ''}</span>`;
@@ -1003,15 +953,15 @@ root.querySelectorAll('[data-mode]').forEach(button => button.addEventListener('
   mode = button.dataset.mode;
   done = 0;
   render();
+  if (mode === 'gen') root.querySelector('.timeline').dispatchEvent(new Event('replay'));
 }));
 peekKey.addEventListener('click', () => { peek = !peek; render(); });
-stepKey.addEventListener('click', () => {
-  if (done >= N) return;
-  done++;
+slider.addEventListener('input', () => {
+  const forward = Number(slider.value) === done + 1;
+  done = Number(slider.value);
   render();
-  fly();
+  if (forward) fly();
 });
-root.querySelector('.reset').addEventListener('click', () => { done = 0; render(); });
 rows.addEventListener('click', event => {
   const row = event.target.closest('[data-row]');
   if (!row || mode !== 'train') return;
@@ -1022,11 +972,11 @@ render();
 </script>
 ```
 
-切到“训练”模式可以看到，十个位置的输入都是现成的，掩码保证谁也偷看不到后面的答案，因此一次前向就能把十个位置的预测全算出来，直接和标准答案逐个对比。
+训练时，十个位置的输入都是现成的，掩码保证谁也偷看不到后面的答案，一次前向就能把十个位置的预测全算出来，直接和标准答案逐个对比。
 
-切到“生成”模式就没有标准答案了。一开始只有 `<bos>`，算出 `Xiaoming` 之后必须把它拼到输入末尾，才能算下一个。后面的输入依赖前面的输出，只能一步步串行推进——能同时算很多个已知位置，并不等于能一次猜出还没写出来的词。
+生成时没有标准答案。一开始只有 `<bos>`，算出 `Xiaoming` 之后必须把它拼到输入末尾，才能算下一个。后面的输入依赖前面的输出，只能一步步往前走。
 
-今天的大模型基本只留下了解码器这一半，逐词生成的方式和这里完全一样。一次对话请求从头到尾怎么一个 token 一个 token 地吐出来，我在[《从按下回车到最后一个字》](/posts/llm-request-lifecycle/)里跟过一遍。
+今天的大模型基本只留下了解码器这一半，逐词生成的方式和这里完全一样。
 
 ## 参考资料
 

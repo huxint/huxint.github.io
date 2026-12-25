@@ -6,7 +6,6 @@ test('生活页只显示短预览，点击记录打开完整图文', async ({ pa
   const link = page.getByRole('link', { name: '2020.01.01 的记录' });
   await expect(link).toHaveAttribute('href', '/life/media/');
   await expect(link.locator('img')).toHaveCount(3);
-  await expect(link).toContainText('2 张照片，1 段视频');
   await expect(page.locator('.moment-text, .moment-cell, video')).toHaveCount(
     0,
   );
