@@ -6,7 +6,12 @@ import { getPosts } from '../lib/posts';
 const hasPosts = (await getPosts()).length > 0;
 ---
 
-<BaseLayout title="搜索" description="搜索博客文章。" noindex>
+<BaseLayout
+  title="搜索"
+  description="搜索博客文章。"
+  noindex
+  renderExpect="#page-header"
+>
   <main class="page" id="main">
     <PageHeader title="搜索" />
     <div class="search rail-grid">

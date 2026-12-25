@@ -14,7 +14,7 @@ try {
     colorScheme: 'light',
     reducedMotion: 'reduce',
   });
-  await page.goto(base);
+  await page.goto(`${base}?software-webgl`);
   const canvas = page.locator('[data-gorilla][data-state="ready"] canvas');
   await canvas.waitFor();
   // Render above the final resolution to keep the small facial details crisp.
@@ -54,10 +54,16 @@ const head = await sharp(png)
   .png()
   .toBuffer();
 await sharp(head).webp({ quality: 92 }).toFile('public/images/gorilla.webp');
+await sharp(head)
+  .resize(184, 184)
+  .webp({ quality: 88 })
+  .toFile('public/images/gorilla-peek.webp');
 // Link previews are shown on whatever background the platform uses, so they
 // get the page's own colour baked in.
 await sharp(head)
   .flatten({ background: '#f6f2ea' })
   .webp({ quality: 92 })
   .toFile('public/images/gorilla-share.webp');
-console.log('wrote gorilla-portrait.webp, gorilla.webp and gorilla-share.webp');
+console.log(
+  'wrote gorilla-portrait.webp, gorilla.webp, gorilla-peek.webp and gorilla-share.webp',
+);

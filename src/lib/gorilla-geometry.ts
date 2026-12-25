@@ -163,13 +163,75 @@ export function sculptSurfaceBuffers(
   const minY = minimum[1];
   const minZ = minimum[2];
 
-  let ptr = 0;
-  for (let z = 0; z < resolution; z++) {
-    const pz = minZ + z * stepZ;
-    for (let y = 0; y < resolution; y++) {
-      const py = minY + y * stepY;
-      for (let x = 0; x < resolution; x++) {
-        field[ptr++] = -surface(minX + x * stepX, py, pz);
+  // Every Surface (ellipsoid, blendSurfaces, carveSurface) is 1-Lipschitz, and
+  // MarchingCubes only reads exact values within 1 axis step of a zero-crossing
+  // cell (for edge interpolation + central-difference normals). Coarse 4 -> 2
+  // block culling skips interior/exterior volume with bit-exact mesh output.
+  const voxelDiag = Math.hypot(stepX, stepY, stepZ);
+  const margin = voxelDiag + Math.max(stepX, stepY, stepZ) + 1e-4;
+  const safe4 = 1.5 * voxelDiag + margin;
+  const safe2 = 0.5 * voxelDiag + margin;
+  const res2 = resolution * resolution;
+  const fillBlock = (
+    val: number,
+    bx: number,
+    ex: number,
+    by: number,
+    ey: number,
+    bz: number,
+    ez: number,
+  ) => {
+    for (let z = bz; z < ez; z++) {
+      const zOff = z * res2;
+      for (let y = by; y < ey; y++) {
+        const off = zOff + y * resolution;
+        field.fill(val, off + bx, off + ex);
+      }
+    }
+  };
+
+  for (let bz = 0; bz < resolution; bz += 4) {
+    const ez = Math.min(bz + 4, resolution);
+    const cz = minZ + (bz + (ez - bz - 1) * 0.5) * stepZ;
+    for (let by = 0; by < resolution; by += 4) {
+      const ey = Math.min(by + 4, resolution);
+      const cy = minY + (by + (ey - by - 1) * 0.5) * stepY;
+      for (let bx = 0; bx < resolution; bx += 4) {
+        const ex = Math.min(bx + 4, resolution);
+        const cx = minX + (bx + (ex - bx - 1) * 0.5) * stepX;
+        const d4 = surface(cx, cy, cz);
+        if (Math.abs(d4) > safe4) {
+          fillBlock(-d4, bx, ex, by, ey, bz, ez);
+          continue;
+        }
+        for (let sz = bz; sz < ez; sz += 2) {
+          const sEz = Math.min(sz + 2, ez);
+          const sCz = minZ + (sz + (sEz - sz - 1) * 0.5) * stepZ;
+          for (let sy = by; sy < ey; sy += 2) {
+            const sEy = Math.min(sy + 2, ey);
+            const sCy = minY + (sy + (sEy - sy - 1) * 0.5) * stepY;
+            for (let sx = bx; sx < ex; sx += 2) {
+              const sEx = Math.min(sx + 2, ex);
+              const sCx = minX + (sx + (sEx - sx - 1) * 0.5) * stepX;
+              const d2 = surface(sCx, sCy, sCz);
+              if (Math.abs(d2) > safe2) {
+                fillBlock(-d2, sx, sEx, sy, sEy, sz, sEz);
+                continue;
+              }
+              for (let z = sz; z < sEz; z++) {
+                const pz = minZ + z * stepZ;
+                const zOff = z * res2;
+                for (let y = sy; y < sEy; y++) {
+                  const py = minY + y * stepY;
+                  let off = zOff + y * resolution + sx;
+                  for (let x = sx; x < sEx; x++) {
+                    field[off++] = -surface(minX + x * stepX, py, pz);
+                  }
+                }
+              }
+            }
+          }
+        }
       }
     }
   }

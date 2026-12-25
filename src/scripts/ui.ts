@@ -2,13 +2,17 @@ import './theme';
 
 const header = document.querySelector<HTMLElement>('.site-header')!;
 let headerFrame = 0;
+let scrolled = window.scrollY > 8;
 
 function updateHeaderState(): void {
-  header.classList.toggle('is-scrolled', window.scrollY > 8);
+  header.classList.toggle('is-scrolled', scrolled);
   headerFrame = 0;
 }
 
 function scheduleHeaderState(): void {
+  const next = window.scrollY > 8;
+  if (next === scrolled) return;
+  scrolled = next;
   if (headerFrame) return;
   headerFrame = requestAnimationFrame(updateHeaderState);
 }

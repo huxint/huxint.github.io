@@ -269,13 +269,20 @@
     ) {
     animation: settle 720ms var(--ease-out) 110ms backwards;
   }
-  /* The contents list measures headings, so the text only fades. */
+  /* The contents list measures headings, so the text only fades.
+     Start at 0.01 opacity instead of 0 so Chromium registers LCP on first paint
+     rather than deferring it until the entrance animation finishes. */
   .arriving .prose > :nth-child(-n + 6) {
-    animation: vt-fade-in 720ms var(--ease-out) 140ms backwards;
+    animation: arriving-fade 720ms var(--ease-out) 140ms backwards;
+  }
+  @keyframes arriving-fade {
+    from {
+      opacity: 0.01;
+    }
   }
   @keyframes settle {
     from {
-      opacity: 0;
+      opacity: 0.01;
       transform: translateY(18px);
     }
   }

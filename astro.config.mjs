@@ -1,3 +1,6 @@
+import { globSync } from 'node:fs';
+import { readFile, writeFile } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'astro/config';
 import { unified } from '@astrojs/markdown-remark';
 import sitemap from '@astrojs/sitemap';
@@ -37,6 +40,33 @@ function katexWoff2Only() {
   };
 }
 
+// Dynamic routes (posts, life, tags) share a static import of katex.min.css,
+// so pages without any formulas or math diagrams would still block render on it.
+function pruneUnusedKatexCss() {
+  const katexLink =
+    /<link rel="stylesheet" href="\/_astro\/katex\.[^"]+\.css">/;
+  return {
+    name: 'prune-unused-katex-css',
+    hooks: {
+      'astro:build:done': async ({ dir }) => {
+        const outDir = fileURLToPath(dir);
+        await Promise.all(
+          globSync(`${outDir}/**/*.html`).map(async (file) => {
+            const html = await readFile(file, 'utf8');
+            if (
+              !katexLink.test(html) ||
+              html.includes('class="katex"') ||
+              html.includes('data-math=')
+            )
+              return;
+            await writeFile(file, html.replace(katexLink, ''));
+          }),
+        );
+      },
+    },
+  };
+}
+
 export default defineConfig({
   site: 'https://huxint.github.io',
   trailingSlash: 'always',
@@ -55,6 +85,7 @@ export default defineConfig({
   integrations: [
     sitemap({ filter: (url) => !url.endsWith('/search/') }),
     lifeMedia(),
+    pruneUnusedKatexCss(),
     expressiveCode({
       plugins: [pluginDiffDetails()],
       defaultLocale: 'zh',

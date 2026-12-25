@@ -81,26 +81,40 @@ if (figures.length > 0) {
     strict: (code: string) => (code === 'htmlExtension' ? 'ignore' : 'warn'),
   };
 
-  let themeSnapshot: { theme: string; css: string } | undefined;
+  const themeSnapshots = new Map<string, string>();
   let customPropNames: string[] | undefined;
   let katexCssHref: string | null | undefined;
   let katexPromise: Promise<Katex> | undefined;
   const mounted = new Set<HTMLIFrameElement>();
+  const visibleFrames = new Set<HTMLIFrameElement>();
+  const frameVisibility = new IntersectionObserver(
+    (entries) => {
+      for (const entry of entries) {
+        const frame = entry.target as HTMLIFrameElement;
+        if (entry.isIntersecting) {
+          visibleFrames.add(frame);
+          syncTheme(frame);
+        } else {
+          visibleFrames.delete(frame);
+        }
+      }
+    },
+    { rootMargin: '200px 0px' },
+  );
 
   function currentTheme(): { theme: string; css: string } {
     const root = document.documentElement;
     const theme = root.dataset.theme!;
-    if (themeSnapshot?.theme === theme) return themeSnapshot;
+    let css = themeSnapshots.get(theme);
+    if (css !== undefined) return { theme, css };
     const style = getComputedStyle(root);
     customPropNames ??= [...style].filter((name) => name.startsWith('--'));
     const variables = customPropNames
       .map((name) => `${name}:${style.getPropertyValue(name)};`)
       .join('');
-    themeSnapshot = {
-      theme,
-      css: `:root{color-scheme:${theme};${variables}}`,
-    };
-    return themeSnapshot;
+    css = `:root{color-scheme:${theme};${variables}}`;
+    themeSnapshots.set(theme, css);
+    return { theme, css };
   }
 
   // Reuse the page's built KaTeX stylesheet directly so every math frame shares
@@ -391,6 +405,7 @@ if (figures.length > 0) {
       frame.srcdoc = frameDocument(source, Boolean(math));
       target.replaceChildren(frame);
       mounted.add(frame);
+      frameVisibility.observe(frame);
     } catch (error) {
       console.error(error);
       figure.classList.remove('is-rendering');
@@ -402,14 +417,23 @@ if (figures.length > 0) {
     }
   }
 
+  let deferredThemeSync = 0;
   new MutationObserver(() => {
-    for (const frame of mounted) syncTheme(frame);
+    clearTimeout(deferredThemeSync);
+    for (const frame of visibleFrames) syncTheme(frame);
+    // Defer offscreen iframes until the theme transition finishes so their
+    // style recalculation never blocks the View Transition snapshot.
+    if (mounted.size > visibleFrames.size) {
+      deferredThemeSync = window.setTimeout(() => {
+        for (const frame of mounted) syncTheme(frame);
+      }, 800);
+    }
   }).observe(document.documentElement, {
     attributes: true,
     attributeFilter: ['data-theme'],
   });
   window.addEventListener('resize', () => {
-    themeSnapshot = undefined;
+    themeSnapshots.clear();
   });
 
   // Mount figures only as the reader approaches them (or before printing) so
@@ -441,5 +465,6 @@ if (figures.length > 0) {
   }
   window.addEventListener('beforeprint', () => {
     for (const figure of [...pending]) mount(figure);
+    for (const frame of mounted) syncTheme(frame);
   });
 }

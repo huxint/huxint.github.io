@@ -15,7 +15,6 @@
   font-size: var(--text-prose);
   line-height: var(--leading-prose);
   overflow-wrap: break-word;
-  text-wrap: pretty;
 }
 :root[data-theme='dark'] .prose {
   --highlight-bg: #494127;
@@ -61,6 +60,7 @@
 }
 .prose p {
   margin: 1.3em 0;
+  text-wrap: pretty;
 }
 .prose :is(h2, h3, h4, h5, h6) {
   position: relative;

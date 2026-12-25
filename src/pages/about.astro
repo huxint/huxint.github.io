@@ -347,12 +347,14 @@ const calendar = await getContributionCalendar('huxint');
   .calendar-scroll {
     display: flex;
     flex-direction: row-reverse;
-    margin-top: 12px;
+    margin: 8px -4px -4px;
     overflow-x: auto;
     scrollbar-width: none;
   }
   .calendar-body {
     flex: 1;
+    padding: 4px;
+    overflow: clip;
     --columns: repeat(var(--weeks), minmax(0, 1fr));
   }
   .calendar-months,
@@ -369,31 +371,43 @@ const calendar = await getContributionCalendar('huxint');
     white-space: nowrap;
   }
   .calendar-days {
+    position: relative;
     grid-template-rows: repeat(7, auto);
     grid-auto-flow: column;
     row-gap: 3px;
   }
-  @media screen {
-    .calendar-days {
-      animation: calendar-sweep 1500ms var(--ease-smooth) backwards;
+  /* The year fills in from its first week, along a soft slanted edge.
+     A translated curtain runs on the compositor instead of repainting a mask. */
+  @media screen and (prefers-reduced-motion: no-preference) {
+    .calendar-days::after {
+      content: '';
+      position: absolute;
+      inset: -4px -40% -4px -4px;
+      z-index: 2;
+      pointer-events: none;
+      background: linear-gradient(
+        105deg,
+        transparent 0%,
+        var(--bg) 18%,
+        var(--bg) 100%
+      );
+      transform: translateX(-18%);
+      animation: calendar-sweep 1500ms var(--ease-smooth) forwards;
     }
-    .calendar-days:global(.is-waiting) {
+    .calendar-days:global(.is-waiting)::after {
       animation: none;
-      opacity: 0;
     }
   }
-  /* The year fills in from its first week, along a soft slanted edge. */
   @keyframes calendar-sweep {
-    from,
-    to {
-      mask: linear-gradient(105deg, #000 40%, transparent 60%) no-repeat;
-      mask-size: 300% 100%;
-    }
     from {
-      mask-position: 100% 0;
+      transform: translateX(-18%);
+    }
+    99% {
+      opacity: 1;
     }
     to {
-      mask-position: 0 0;
+      transform: translateX(100%);
+      opacity: 0;
     }
   }
   @media (prefers-reduced-motion: no-preference) {
@@ -406,7 +420,7 @@ const calendar = await getContributionCalendar('huxint');
   }
   @keyframes stamp-press {
     from {
-      opacity: 0;
+      opacity: 0.01;
       scale: 1.45;
       rotate: -7deg;
     }

@@ -47,10 +47,11 @@ if ((document as Document & { prerendering?: boolean }).prerendering) {
 // every direction: lobed while small, nearly round as it leaves the screen.
 function inkOutlines(x: number, y: number, reach: number): string[] {
   const [a, b, c] = Array.from({ length: 3 }, () => Math.random() * 6.28);
+  const vertices = 72;
   return [0, 1, 2, 3].map((step) => {
     const spread = step / 3;
-    const points = Array.from({ length: 180 }, (_, index) => {
-      const angle = (index / 180) * Math.PI * 2;
+    const points = Array.from({ length: vertices }, (_, index) => {
+      const angle = (index / vertices) * Math.PI * 2;
       const lobes =
         0.11 * Math.sin(3 * angle + a + step * 0.5) +
         0.06 * Math.sin(7 * angle + b - step * 0.4) +

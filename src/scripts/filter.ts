@@ -6,19 +6,21 @@ const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 
 // Applies a change that moves items, then lets each one travel from where it
 // was. Rects include a transform still under way, so typing on never jumps.
-function moveItems(items: HTMLElement[], change: () => void): void {
+function moveItems(
+  prevShown: HTMLElement[],
+  animated: Set<HTMLElement>,
+  change: () => HTMLElement[],
+): HTMLElement[] {
   if (reducedMotion.matches) return change();
-  const before = new Map(
-    items
-      .filter((item) => item.offsetParent)
-      .map((item) => [item, item.getBoundingClientRect()]),
-  );
-  change();
-  const shown = items.filter((item) => item.offsetParent);
-  for (const item of shown)
-    for (const animation of item.getAnimations()) animation.cancel();
-  const after = shown.map((item) => item.getBoundingClientRect());
   const onScreen = (rect: DOMRect) => rect.bottom > 0 && rect.top < innerHeight;
+  const before = new Map<HTMLElement, DOMRect>();
+  for (const item of prevShown) before.set(item, item.getBoundingClientRect());
+  const shown = change();
+  for (const item of animated) {
+    for (const animation of item.getAnimations()) animation.cancel();
+  }
+  animated.clear();
+  const after = shown.map((item) => item.getBoundingClientRect());
   shown.forEach((item, index) => {
     const from = before.get(item);
     const to = after[index];
@@ -26,6 +28,7 @@ function moveItems(items: HTMLElement[], change: () => void): void {
     const x = from ? from.left - to.left : 0;
     const y = from ? from.top - to.top : 0;
     if (from && !x && !y) return;
+    animated.add(item);
     item.animate(
       from
         ? [{ transform: `translate(${x}px, ${y}px)` }, { transform: 'none' }]
@@ -33,6 +36,7 @@ function moveItems(items: HTMLElement[], change: () => void): void {
       { duration: 380, easing: 'cubic-bezier(0.32, 0.72, 0, 1)' },
     );
   });
+  return shown;
 }
 
 interface GroupFilterOptions {
@@ -59,6 +63,7 @@ export function bindGroupFilter({
 }: GroupFilterOptions): void {
   const sections = groups.map((group) => ({
     group,
+    heading: group.firstElementChild as HTMLElement,
     items: [...group.querySelectorAll<HTMLElement>(itemSelector)].map(
       (element) => ({
         element,
@@ -67,30 +72,35 @@ export function bindGroupFilter({
     ),
   }));
 
-  // Each group opens with its label, which travels like the items do.
-  const movers = sections.flatMap(({ group, items }) => [
-    group.firstElementChild as HTMLElement,
-    ...items.map(({ element }) => element),
-  ]);
+  const animated = new Set<HTMLElement>();
+  let visibleMovers: HTMLElement[] = [];
 
-  function filter(): void {
+  function filter(): HTMLElement[] {
     const query = cleanQuery(normalizeQuery(input.value));
     let shown = 0;
-    for (const { group, items } of sections) {
+    const nextVisible: HTMLElement[] = [];
+    for (const { group, heading, items } of sections) {
       let visible = 0;
+      const start = nextVisible.length;
       for (const item of items) {
-        item.element.hidden = !item.text.includes(query);
-        if (!item.element.hidden) visible += 1;
+        const hide = !item.text.includes(query);
+        item.element.hidden = hide;
+        if (!hide) {
+          visible += 1;
+          nextVisible.push(item.element);
+        }
       }
       group.hidden = visible === 0;
+      if (visible > 0) nextVisible.splice(start, 0, heading);
       shown += visible;
     }
     empty.hidden = shown > 0;
     onUpdate(query, shown);
+    return nextVisible;
   }
 
   function apply(): void {
-    moveItems(movers, filter);
+    visibleMovers = moveItems(visibleMovers, animated, filter);
   }
 
   function reset(focus: boolean): void {
@@ -105,5 +115,5 @@ export function bindGroupFilter({
     if (event.key === 'Escape' && input.value) reset(Boolean(clear));
   });
   // A reload or back navigation can restore a previous query into the input.
-  filter();
+  visibleMovers = filter();
 }

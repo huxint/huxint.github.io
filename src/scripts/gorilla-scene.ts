@@ -89,9 +89,6 @@ export async function mountGorilla(element: HTMLElement): Promise<void> {
   window.addEventListener('pageswap', onLeave, { once: true });
   window.addEventListener('pagehide', onLeave, { once: true });
 
-  const sculptData = await loadSculptData();
-  if (leavingPage || !element.isConnected) return;
-
   const canvas = element.querySelector<HTMLCanvasElement>('canvas')!;
   const poster = element.querySelector<HTMLImageElement>('.gorilla-poster')!;
   const controls = element.querySelector<HTMLElement>('.gorilla-controls')!;
@@ -100,19 +97,43 @@ export async function mountGorilla(element: HTMLElement): Promise<void> {
   )!;
   const status = element.querySelector<HTMLElement>('[data-gorilla-status]')!;
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
-  const scene = new Scene();
-  const camera = new OrthographicCamera(-1.89, 1.89, 1.89, -1.89, 0.1, 30);
-  camera.position.set(0, 2.66, 8);
-  camera.lookAt(0, 1.44, 0);
-
+  const allowSoftware = new URLSearchParams(location.search).has(
+    'software-webgl',
+  );
   const renderer = new WebGLRenderer({
     canvas,
     alpha: true,
     antialias: true,
     powerPreference: 'low-power',
+    // Keep software-WebGL devices on the crisp static poster instead of 6fps lag.
+    failIfMajorPerformanceCaveat: !allowSoftware,
     // Keep the last rendered frame intact for cross-document View Transition snapshots.
     preserveDrawingBuffer: true,
   });
+  if (!allowSoftware) {
+    const gl = renderer.getContext();
+    const debug = gl.getExtension('WEBGL_debug_renderer_info');
+    const name = String(
+      debug
+        ? gl.getParameter(debug.UNMASKED_RENDERER_WEBGL)
+        : gl.getParameter(gl.RENDERER),
+    );
+    if (/swiftshader|llvmpipe|softpipe|software|basic render/i.test(name)) {
+      renderer.dispose();
+      throw new Error('Software WebGL');
+    }
+  }
+
+  const sculptData = await loadSculptData();
+  if (leavingPage || !element.isConnected) {
+    renderer.dispose();
+    return;
+  }
+
+  const scene = new Scene();
+  const camera = new OrthographicCamera(-1.89, 1.89, 1.89, -1.89, 0.1, 30);
+  camera.position.set(0, 2.66, 8);
+  camera.lookAt(0, 1.44, 0);
   renderer.setClearColor(0x000000, 0);
   renderer.toneMapping = ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.06;
