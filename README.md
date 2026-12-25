@@ -76,6 +76,10 @@ node scripts/sticker-glyphs.mjs [NotoSansCJK-Black.ttc 的路径]
 
 全站的字号、字重、行高和圆角都是 `src/styles/global.css` 开头的变量（`--text-*`、`--weight-*`、`--leading-*`、`--radius-*`），页面只引用，不另写数值。正文、界面与图示的英文使用内置的 Source Sans 3 搭配系统无衬线中文，标题（`--font-display`）使用带光学字号轴的 Newsreader，普通引用块（`--font-quote`）以 Newsreader 搭配系统楷体点缀。
 
+换页、切换主题、目录跳转和首次进站的动画在 `src/styles/transitions.css`，`src/scripts/head-vt.js` 判断换页方向，并给两页共有的元素命名。系统设为减少动态效果时，这些动画都不播放。
+
+随滚动推进的动画（首页的名字缩进页眉、条目从底边升起）要拆成 `animation-name`、`animation-timeline` 等单独的属性来写。写成 `animation` 简写再加 `animation-timeline`，构建时的压缩会把两者并成浏览器不认的简写，动画失效而且不报错。
+
 键盘：`/` 聚焦当前页的筛选框，没有筛选框的页面打开搜索；`Ctrl+K` 或 `⌘K` 在任何页面打开搜索。
 
 ## 测试和发布

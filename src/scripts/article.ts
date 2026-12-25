@@ -1,3 +1,5 @@
+import { develop } from './develop';
+import { drawOnEnter } from './draw';
 import { initArticleToc } from './toc';
 
 // Load only the interactive modules that this article actually uses.
@@ -11,10 +13,12 @@ if (document.querySelector('.prose .katex-display, .prose .math-inline'))
   void import('./math');
 
 initArticleToc();
+develop(document.querySelectorAll('.prose .article-image img'));
 
 // Append marginal heading anchors after the first frame's layout read so
 // initial DOM mutations never trigger a forced reflow before first paint.
 requestAnimationFrame(() => {
+  drawOnEnter(document.querySelectorAll('.post .prose :is(h2, mark)'));
   for (const heading of document.querySelectorAll<HTMLElement>(
     '.post .prose :is(h2, h3, h4)[id]:not(.footnotes *)',
   )) {

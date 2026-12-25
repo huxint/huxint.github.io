@@ -35,16 +35,18 @@ const introductions = await Promise.all(
     <PageHeader title="项目">
       <p class="lede">一些想法，写成了代码。</p>
     </PageHeader>
-    <ol class="project-list">
+    <ol class="project-list sheet-list">
       {
         projects.map((project, index) => (
           <li class="project">
-            <p class="project-index figures">
+            <p class="project-index numeral">
               {String(index + 1).padStart(2, '0')}
             </p>
             <div class="project-body">
               <h2 class="section-title">
-                <a href={`/projects/${project.slug}/`}>{project.name}</a>
+                <a class="sheet-link" href={`/projects/${project.slug}/`}>
+                  {project.name}
+                </a>
               </h2>
               <p
                 class="project-description"
@@ -82,16 +84,12 @@ const introductions = await Promise.all(
     display: grid;
     grid-template-columns: var(--rail) minmax(0, 1fr);
     column-gap: var(--gutter);
-    align-items: baseline;
+    align-items: start;
     padding-block: 26px 24px;
     border-top: 1px solid var(--rule);
   }
   .project:last-child {
     border-bottom: 1px solid var(--rule);
-  }
-  .project-index {
-    justify-self: end;
-    color: var(--faint);
   }
   .project-body {
     max-width: var(--measure);
@@ -104,6 +102,8 @@ const introductions = await Promise.all(
     color: var(--muted);
   }
   .link-row {
+    position: relative;
+    width: fit-content;
     margin-top: 10px;
   }
   @media (max-width: 720px) {
@@ -112,7 +112,7 @@ const introductions = await Promise.all(
       padding-block: 20px 16px;
     }
     .project-index {
-      margin-bottom: 2px;
+      margin-bottom: 8px;
     }
     .link-row {
       column-gap: 22px;

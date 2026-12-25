@@ -1,0 +1,301 @@
+/* Page changes, and the theme's. The opt-in is an inline style in
+   SiteHead.astro: Chrome settles whether an incoming page takes part before an
+   uncached stylesheet arrives.
+
+   The outgoing page leaves along (--vt-x, --vt-y) and the incoming one arrives
+   from the opposite side; head-vt.js names the direction in data-vt. */
+@media (prefers-reduced-motion: no-preference) {
+  :root {
+    --vt-out: 150ms;
+    --vt-in: 340ms;
+    --vt-morph: 460ms;
+    --vt-wait: 0ms;
+    --vt-x: 0px;
+    --vt-y: 0px;
+  }
+  :root[data-vt='tab-forward'] {
+    --vt-x: -20px;
+  }
+  :root[data-vt='tab-backward'] {
+    --vt-x: 20px;
+  }
+  /* Between a list and an entry the shared title leads, the page follows. */
+  :root[data-vt='drill-in'] {
+    --vt-y: -12px;
+    --vt-wait: 70ms;
+  }
+  :root[data-vt='drill-out'] {
+    --vt-y: 12px;
+    --vt-wait: 40ms;
+  }
+  :root[data-vt='slide-next'] {
+    --vt-x: -40px;
+  }
+  :root[data-vt='slide-prev'] {
+    --vt-x: 40px;
+  }
+
+  /* A far jump within an article turns the view the way it goes. The contents,
+     the progress line and the bookmark stay where they are. */
+  :root[data-vt='jump-down'] {
+    --vt-y: -12vh;
+  }
+  :root[data-vt='jump-up'] {
+    --vt-y: 12vh;
+  }
+  :root[data-vt^='jump-'] :is(.toc, .toc-fab, .reading-progress) {
+    view-transition-class: vt-shared;
+  }
+  :root[data-vt^='jump-'] .toc {
+    view-transition-name: toc;
+  }
+  :root[data-vt^='jump-'] .toc-fab {
+    view-transition-name: toc-fab;
+  }
+  :root[data-vt^='jump-'] .reading-progress {
+    view-transition-name: reading-progress;
+  }
+  /* On a phone the jump starts from the contents sheet, which drops away. */
+  :root[data-vt='jump'] .toc-sheet-panel {
+    view-transition-name: toc-sheet;
+  }
+  ::view-transition-group(toc-sheet) {
+    z-index: 30;
+  }
+  ::view-transition-old(toc-sheet) {
+    animation: vt-drop 300ms var(--ease-smooth) both;
+  }
+  @keyframes vt-drop {
+    to {
+      transform: translateY(100%);
+    }
+  }
+
+  /* Paper shows through while one page fades into the next. */
+  ::view-transition {
+    background: var(--bg);
+  }
+  ::view-transition-group(root) {
+    animation-duration: var(--vt-in);
+    z-index: 1;
+  }
+  ::view-transition-old(root) {
+    animation: vt-leave var(--vt-out) var(--ease-out) both;
+  }
+  ::view-transition-new(root) {
+    animation: vt-arrive var(--vt-in) var(--ease-smooth) var(--vt-wait) both;
+  }
+  @keyframes vt-leave {
+    to {
+      opacity: 0;
+      transform: translate(var(--vt-x), var(--vt-y));
+    }
+  }
+  @keyframes vt-arrive {
+    from {
+      opacity: 0;
+      transform: translate(calc(var(--vt-x) * -1.5), calc(var(--vt-y) * -1.5));
+    }
+  }
+  @keyframes vt-fade-out {
+    to {
+      opacity: 0;
+    }
+  }
+  @keyframes vt-fade-in {
+    from {
+      opacity: 0;
+    }
+  }
+
+  /* The header stays put above everything that moves. */
+  ::view-transition-group(site-header) {
+    animation-duration: var(--vt-morph);
+    animation-timing-function: var(--ease-smooth);
+    z-index: 20;
+  }
+  ::view-transition-old(site-header),
+  ::view-transition-new(site-header) {
+    animation-duration: var(--vt-out);
+  }
+
+  /* The mark under the current section slides to the next one. */
+  ::view-transition-group(nav-indicator) {
+    animation-duration: 380ms;
+    animation-timing-function: var(--ease-smooth);
+    z-index: 25;
+  }
+  ::view-transition-old(nav-indicator),
+  ::view-transition-new(nav-indicator) {
+    width: 100%;
+    height: 100%;
+    animation: none;
+  }
+  ::view-transition-old(nav-indicator) {
+    opacity: 0;
+  }
+  ::view-transition-old(nav-indicator):only-child {
+    opacity: 1;
+    animation: vt-mark 160ms var(--ease-out) reverse both;
+  }
+  ::view-transition-new(nav-indicator):only-child {
+    animation: vt-mark 240ms var(--ease-out) both;
+  }
+  @keyframes vt-mark {
+    from {
+      opacity: 0;
+      transform: scaleX(0.35);
+    }
+  }
+
+  /* The name, large on the home page and small in every header. Whichever page
+     shows it large has the sharper picture, so that one carries the move. */
+  ::view-transition-group(.vt-name) {
+    animation-duration: 540ms;
+    animation-timing-function: var(--ease-smooth);
+    z-index: 30;
+  }
+  ::view-transition-old(.vt-name),
+  ::view-transition-new(.vt-name) {
+    width: auto;
+    height: 100%;
+    animation-duration: 110ms;
+  }
+  ::view-transition-old(.vt-name-shrink),
+  ::view-transition-new(.vt-name-shrink) {
+    animation-delay: 380ms;
+  }
+
+  /* Titles, photos and the portrait travel above the page, below the header. */
+  ::view-transition-group(.vt-shared) {
+    animation-duration: var(--vt-morph);
+    animation-timing-function: var(--ease-smooth);
+    z-index: 10;
+  }
+  /* One line scales as a picture and swaps for the sharp one on the way. */
+  ::view-transition-old(.vt-title-scale),
+  ::view-transition-new(.vt-title-scale) {
+    right: auto;
+    left: 0;
+    width: auto;
+    max-width: none;
+    height: 100%;
+    animation-duration: 200ms;
+    animation-timing-function: ease;
+  }
+  /* A title that wraps differently keeps its letterforms and cross-fades. */
+  ::view-transition-group(.vt-title) {
+    overflow: clip;
+  }
+  ::view-transition-old(.vt-title),
+  ::view-transition-new(.vt-title) {
+    top: 0;
+    bottom: auto;
+    width: 100%;
+    height: auto;
+  }
+  ::view-transition-old(.vt-title) {
+    animation: vt-fade-out 120ms var(--ease-out) both;
+  }
+  ::view-transition-new(.vt-title) {
+    animation: vt-fade-in 240ms var(--ease-out) 40ms both;
+  }
+
+  /* Photos keep their crop. Earlier ones layer above later ones, so a print
+     fading out never covers the one that grows. */
+  ::view-transition-group(.vt-media) {
+    overflow: clip;
+    border-radius: var(--radius-md);
+  }
+  ::view-transition-group(life-media-0) {
+    z-index: 13;
+  }
+  ::view-transition-group(life-media-1) {
+    z-index: 12;
+  }
+  ::view-transition-group(life-media-2) {
+    z-index: 11;
+  }
+  ::view-transition-old(.vt-media),
+  ::view-transition-new(.vt-media) {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    animation-duration: 280ms;
+    animation-timing-function: ease;
+  }
+  ::view-transition-old(.vt-avatar),
+  ::view-transition-new(.vt-avatar) {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    animation-duration: 300ms;
+    animation-timing-function: ease;
+  }
+
+  /* No counterpart on the other page: go with the page. */
+  ::view-transition-old(.vt-shared):only-child,
+  ::view-transition-old(.vt-name):only-child {
+    animation: vt-fade-out var(--vt-out) var(--ease-out) both;
+  }
+  ::view-transition-new(.vt-shared):only-child,
+  ::view-transition-new(.vt-name):only-child {
+    animation: vt-fade-in var(--vt-in) var(--ease-out) 40ms both;
+  }
+
+  /* Arriving from another site there is no old page to leave, so the parts of
+     this one settle in turn. SiteHead.astro sets the class. */
+  .arriving
+    :is(
+      .page-header,
+      .post-info,
+      .post-header,
+      .toc-sidebar,
+      .moment-info,
+      .moment > h1,
+      .readme-info,
+      .readme-page > h1
+    ) {
+    animation: settle 720ms var(--ease-out) backwards;
+  }
+  .arriving
+    :is(
+      .year-group,
+      .tag-index,
+      .project-list,
+      .sticker-toolbar,
+      .search,
+      .about-section
+    ) {
+    animation: settle 720ms var(--ease-out) 110ms backwards;
+  }
+  /* The contents list measures headings, so the text only fades. */
+  .arriving .prose > :nth-child(-n + 6) {
+    animation: vt-fade-in 720ms var(--ease-out) 140ms backwards;
+  }
+  @keyframes settle {
+    from {
+      opacity: 0;
+      transform: translateY(18px);
+    }
+  }
+
+  /* Turning dark, ink soaks out of the switch; turning light, it is drawn back
+     in. theme.ts animates the edge of whichever picture is dark. */
+  :root:is([data-vt^='theme'], [data-vt='jump'])
+    :is(.site-header, .nav-indicator) {
+    view-transition-name: none !important;
+  }
+  :root[data-vt^='theme']::view-transition-image-pair(root) {
+    isolation: auto;
+  }
+  :root[data-vt^='theme']::view-transition-old(root),
+  :root[data-vt^='theme']::view-transition-new(root) {
+    animation: none;
+    mix-blend-mode: normal;
+  }
+  :root[data-vt='theme-dark']::view-transition-new(root),
+  :root[data-vt='theme-light']::view-transition-old(root) {
+    z-index: 1;
+  }
+}

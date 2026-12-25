@@ -71,7 +71,9 @@ const calendar = await getContributionCalendar('huxint');
   <main class="page" id="main">
     <header class="about-intro" id="about-intro">
       <div class="intro-text">
-        <h1 class="hero-title">{site.name}<span>.</span></h1>
+        <h1 class="hero-title">
+          <span class="hero-name">{site.name}<span>.</span></span>
+        </h1>
         <a class="school" href="https://www.jxnu.edu.cn/">
           <span class="school-emblem" aria-hidden="true"></span>
           <span>江西师范大学 · 人工智能专业，本科在读</span>
@@ -161,9 +163,12 @@ const calendar = await getContributionCalendar('huxint');
 </BaseLayout>
 
 <script>
+  import { drawOnEnter } from '../scripts/draw';
+
   const caption = document.querySelector('[data-calendar-caption]');
   const days = document.querySelector('[data-calendar-days]');
   if (caption && days) {
+    drawOnEnter([days]);
     const total = caption.textContent;
     days.addEventListener('pointerover', ({ target }) => {
       const { date, count } = (target as HTMLElement).dataset;
@@ -191,7 +196,11 @@ const calendar = await getContributionCalendar('huxint');
   .intro-text {
     grid-column: 2;
   }
-  h1 span {
+  .hero-name {
+    display: inline-block;
+    line-height: 1;
+  }
+  .hero-name span {
     color: var(--accent);
   }
   .school {
@@ -237,7 +246,7 @@ const calendar = await getContributionCalendar('huxint');
     filter: drop-shadow(0 1px 1px rgb(40 30 10 / 0.14))
       drop-shadow(0 10px 18px rgb(40 30 10 / 0.1));
     rotate: 4deg;
-    transition: rotate 420ms var(--ease-spring);
+    transition: rotate var(--dur-spring) var(--ease-spring);
   }
   .stamp:hover {
     rotate: 0deg;
@@ -287,7 +296,7 @@ const calendar = await getContributionCalendar('huxint');
     display: grid;
     place-items: center;
     height: 32px;
-    transition: transform var(--dur-base) var(--ease-spring);
+    transition: transform var(--dur-spring) var(--ease-spring);
   }
   .glyph :global(svg) {
     width: var(--glyph-size);
@@ -310,7 +319,7 @@ const calendar = await getContributionCalendar('huxint');
     transform: translate(-3px, 3px);
     transition:
       opacity var(--dur-fast) ease,
-      transform var(--dur-base) var(--ease-spring);
+      transform var(--dur-spring) var(--ease-spring);
   }
   .link-detail {
     color: var(--muted);
@@ -364,11 +373,49 @@ const calendar = await getContributionCalendar('huxint');
     grid-auto-flow: column;
     row-gap: 3px;
   }
+  @media screen {
+    .calendar-days {
+      animation: calendar-sweep 1500ms var(--ease-smooth) backwards;
+    }
+    .calendar-days:global(.is-waiting) {
+      animation: none;
+      opacity: 0;
+    }
+  }
+  /* The year fills in from its first week, along a soft slanted edge. */
+  @keyframes calendar-sweep {
+    from,
+    to {
+      mask: linear-gradient(105deg, #000 40%, transparent 60%) no-repeat;
+      mask-size: 300% 100%;
+    }
+    from {
+      mask-position: 100% 0;
+    }
+    to {
+      mask-position: 0 0;
+    }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    :global(.arriving) .intro-text {
+      animation: settle 720ms var(--ease-out) backwards;
+    }
+    :global(.arriving) .stamp {
+      animation: stamp-press 620ms var(--ease-out) 260ms backwards;
+    }
+  }
+  @keyframes stamp-press {
+    from {
+      opacity: 0;
+      scale: 1.45;
+      rotate: -7deg;
+    }
+  }
   .calendar-days span {
     aspect-ratio: 1;
     border-radius: 2px;
     background: color-mix(in srgb, var(--text) 7%, var(--bg));
-    transition: transform var(--dur-fast) var(--ease-spring);
+    transition: transform var(--dur-spring) var(--ease-spring);
   }
   .calendar-days [data-level='1'] {
     background: color-mix(in srgb, var(--accent) 30%, var(--bg));

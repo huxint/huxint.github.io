@@ -1,3 +1,5 @@
+import { develop } from './develop';
+import { drawOnEnter } from './draw';
 import { livePlayer } from './live-player';
 
 if (document.querySelector('.prose [data-footnote-ref]'))
@@ -7,6 +9,9 @@ if (document.querySelector('.prose .katex-display, .prose .math-inline'))
   void import('./math');
 if (document.querySelector('.prose .render-block[data-source]'))
   void import('./render-blocks');
+
+develop(document.querySelectorAll('.moment-cell img'));
+drawOnEnter(document.querySelectorAll('.moment-text mark'));
 
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 

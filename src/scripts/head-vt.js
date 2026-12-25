@@ -72,6 +72,17 @@
     taggedNames.length = 0;
   };
 
+  // Where the name is: large on the home page until it has scrolled into the
+  // header, the about page's title next to that, the wordmark otherwise.
+  const nameOn = (path, otherPath) => {
+    const hero = document.querySelector('.hero-name');
+    const large =
+      path === '/'
+        ? hero?.parentElement.getBoundingClientRect().bottom > 88
+        : otherPath === '/';
+    return hero && large ? hero : document.querySelector('.wordmark');
+  };
+
   const findLink = (selector, path) =>
     [...document.querySelectorAll(selector)].find(
       (link) => normalize(link.href) === path,
@@ -145,6 +156,13 @@
     const allow = (name) =>
       role === 'from' || !handoff?.names || handoff.names.includes(name);
     let singleLine = false;
+
+    const name = nameOn(curPath, otherPath);
+    const nameSize = name?.getBoundingClientRect().height ?? 0;
+    if ((curPath === '/' || otherPath === '/') && allow('site-name')) {
+      const shrinks = handoff?.nameSize > nameSize * 1.2;
+      tag(name, 'site-name', shrinks ? 'vt-name vt-name-shrink' : 'vt-name');
+    }
 
     const isPostList = (route) =>
       route.section === '/' ||
@@ -289,8 +307,32 @@
       );
     }
 
-    return singleLine;
+    return { singleLine, nameSize };
   };
+
+  // While a transition runs, clicks land on the root element instead of what is
+  // shown. A press ends it early, and its click goes to what is there.
+  let interrupted = false;
+  window.addEventListener(
+    'pointerdown',
+    () => {
+      const running = document.activeViewTransition;
+      interrupted = Boolean(running);
+      running?.skipTransition();
+    },
+    true,
+  );
+  window.addEventListener(
+    'click',
+    (event) => {
+      if (!interrupted || event.target !== document.documentElement) return;
+      interrupted = false;
+      document
+        .elementFromPoint(event.clientX, event.clientY)
+        ?.dispatchEvent(new MouseEvent('click', event));
+    },
+    true,
+  );
 
   window.addEventListener('pageswap', (event) => {
     clearTags();
@@ -299,7 +341,7 @@
     const toPath = normalize(event.activation.entry.url);
     const click = freshClick(toPath);
     const type = classify(fromPath, toPath, event.activation, click);
-    const singleLine = applyShared('from', fromPath, toPath, null, click);
+    const shared = applyShared('from', fromPath, toPath, null, click);
     try {
       sessionStorage.setItem(
         HANDOFF_KEY,
@@ -307,7 +349,7 @@
           from: fromPath,
           to: toPath,
           type,
-          singleLine,
+          ...shared,
           names: [...taggedNames],
           at: Date.now(),
         }),

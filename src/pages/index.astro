@@ -11,8 +11,19 @@ const posts = await getPosts();
 <BaseLayout>
   <main class="page" id="main">
     <header class="home-hero">
+      <p class="hero-greeting">你好，我是</p>
+      <h1 class="hero-title">
+        <span class="sr-only">{site.name}</span>
+        <span class="hero-name" aria-hidden="true">
+          {
+            [...site.name, '.'].map((letter, index) => (
+              <span style={`--i: ${index}`}>{letter}</span>
+            ))
+          }
+        </span>
+      </h1>
+      <Gorilla />
       <div class="home-intro">
-        <h1 class="hero-title">你好，我是 huxint<span>。</span></h1>
         <p class="home-lede">
           江西师范大学人工智能专业本科生。<br />记一些学到的东西，也写日常生活。
         </p>
@@ -28,7 +39,6 @@ const posts = await getPosts();
           >
         </p>
       </div>
-      <Gorilla />
     </header>
     <h2 class="sr-only">文章</h2>
     {
@@ -42,63 +52,203 @@ const posts = await getPosts();
 </BaseLayout>
 
 <style>
+  /* The name and the gorilla stand on one line. The gorilla is drawn standing
+     on a floor, so the line passes behind it, 84% of the way down its picture. */
+  :global(:root) {
+    --page-top: 24px;
+    --figure: calc(var(--text-name) * 1.36);
+    --stand: calc(var(--figure) * 0.84);
+    /* The scroll that brings the name's baseline to the wordmark's. */
+    --dock: calc(
+      var(--page-top) + var(--stand) + var(--header-height) / 2 -
+        var(--text-xl) * 0.375
+    );
+  }
   .page {
-    padding-top: 40px;
+    padding-top: var(--page-top);
   }
   .home-hero {
+    position: relative;
     display: grid;
-    grid-template-columns: var(--rail) minmax(0, 1fr) clamp(240px, 26vw, 300px);
-    column-gap: var(--gutter);
-    align-items: center;
-    padding-bottom: 48px;
+    grid-template: var(--stand) auto / minmax(0, 1fr) var(--figure);
+    padding-bottom: 56px;
   }
-  .home-intro {
-    grid-column: 2;
+  .home-hero::before {
+    content: '';
+    grid-area: 1 / 1 / 2 / -1;
+    align-self: end;
+    height: 1px;
+    background: var(--rule-strong);
+    transform-origin: left;
   }
-  h1 span {
+  .hero-greeting {
+    grid-area: 1 / 1;
+    align-self: end;
+    margin-bottom: calc(var(--text-name) * 0.87);
+    color: var(--muted);
+    font-size: var(--text-lg);
+    line-height: var(--leading-ui);
+  }
+  /* The baseline is 0.875em down a line box of 1em; the rest hangs below the
+     line. Letters rise from behind the clipped edge. */
+  .hero-title {
+    grid-area: 1 / 1;
+    align-self: end;
+    justify-self: start;
+    position: relative;
+    margin-bottom: -0.125em;
+    clip-path: inset(-0.1em -0.2em 0.1em -0.1em);
+    font-size: var(--text-name);
+    line-height: 1;
+    letter-spacing: -0.035em;
+    pointer-events: none;
+  }
+  .hero-name {
+    display: flex;
+    transform-origin: 0 87.5%;
+  }
+  .hero-name > :last-child {
     color: var(--accent);
   }
+  .home-hero :global(.gorilla-avatar) {
+    grid-area: 1 / 2;
+    align-self: start;
+  }
+  .home-hero :global(.gorilla-stage) {
+    z-index: 1;
+  }
+  .home-hero :global(.gorilla-caption) {
+    margin-top: 0;
+  }
+  .home-intro {
+    grid-area: 2 / 1 / 3 / -1;
+    padding: 30px 0 0 calc(var(--rail) + var(--gutter));
+  }
   .home-lede {
-    max-width: 30em;
-    margin-top: 16px;
     color: var(--muted);
     font-size: var(--text-lg);
     line-height: var(--leading-body);
   }
   .link-row {
-    margin-top: 22px;
+    margin-top: 14px;
   }
-  @media (max-width: 860px) {
+
+  /* Scrolling shrinks the name into the header's wordmark: its baseline stays
+     on the line, and both arrive together. */
+  @media screen and (min-width: 721px) and (prefers-reduced-motion: no-preference) {
+    @supports (animation-timeline: scroll()) {
+      .hero-title {
+        z-index: 21; /* over the header, on its way into it */
+      }
+      .hero-name {
+        /* Shrinks early, so it is clear of the links before it reaches them. */
+        animation-name: name-dock;
+        animation-timing-function: cubic-bezier(0.333, 0.667, 0.667, 1);
+        animation-fill-mode: both;
+        animation-timeline: scroll(root);
+        animation-range: 0px var(--dock);
+      }
+    }
+  }
+  @keyframes name-dock {
+    99.5% {
+      opacity: 1;
+    }
+    to {
+      opacity: 0;
+      transform: scale(calc(1 / var(--name-ratio)));
+    }
+  }
+
+  /* First visit: the line is drawn, the letters rise from it, the gorilla
+     lands and the letters feel it. */
+  @media (prefers-reduced-motion: no-preference) {
+    :global(.arriving) .home-hero::before {
+      animation: ground-draw 1000ms var(--ease-smooth) backwards;
+    }
+    :global(.arriving) .hero-name > span {
+      animation:
+        letter-rise 780ms var(--ease-out) calc(var(--i) * 46ms + 140ms)
+          backwards,
+        letter-hop 340ms ease-out calc((6 - var(--i)) * 32ms + 850ms);
+    }
+    :global(.arriving) .home-hero :global(.gorilla-poster) {
+      animation: gorilla-land 660ms 520ms backwards;
+    }
+    :global(.arriving) .hero-greeting,
+    :global(.arriving) .home-intro {
+      animation: settle 720ms var(--ease-out) 420ms backwards;
+    }
+    :global(.arriving) .page > :global(.year-group) {
+      animation-delay: 560ms;
+    }
+  }
+  @keyframes ground-draw {
+    from {
+      transform: scaleX(0);
+    }
+  }
+  @keyframes letter-rise {
+    from {
+      transform: translateY(105%);
+    }
+  }
+  @keyframes letter-hop {
+    40% {
+      translate: 0 -0.045em;
+    }
+  }
+  @keyframes gorilla-land {
+    from {
+      opacity: 0;
+      transform: translateY(-64px);
+      transform-origin: 50% 88%;
+      animation-timing-function: cubic-bezier(0.5, 0, 0.9, 0.6);
+    }
+    50% {
+      opacity: 1;
+      transform: none;
+      transform-origin: 50% 88%;
+      animation-timing-function: ease-out;
+    }
+    68% {
+      transform: scale(1.035, 0.95);
+      transform-origin: 50% 88%;
+      animation-timing-function: ease-in-out;
+    }
+    to {
+      transform-origin: 50% 88%;
+    }
+  }
+
+  /* On a phone the name fills the width, and the gorilla stands on top of it. */
+  @media (max-width: 720px) {
+    :global(:root) {
+      --page-top: 6px;
+      --figure: 40vw;
+    }
     .home-hero {
-      grid-template-columns: minmax(0, 1fr) 240px;
+      grid-template: var(--stand) auto auto / minmax(0, 1fr) var(--figure);
+      padding-bottom: 72px;
+    }
+    .hero-greeting {
+      margin-bottom: 8px;
+    }
+    .hero-title {
+      grid-area: 2 / 1 / 3 / -1;
+      margin-block: 8px 0;
     }
     .home-intro {
-      grid-column: 1;
-    }
-  }
-  @media (max-width: 720px) {
-    .page {
-      padding-top: 20px;
-    }
-    .home-hero {
-      grid-template-columns: 1fr;
-      justify-items: center;
-      padding-bottom: 32px;
-      text-align: center;
-    }
-    .home-hero :global(.gorilla-avatar) {
-      grid-row: 1;
-      width: 200px;
-    }
-    h1 {
-      margin-top: 4px;
-    }
-    .home-lede {
-      margin: 10px auto 0;
+      grid-area: 3 / 1 / 4 / -1;
+      padding: 0;
     }
     .link-row {
-      justify-content: center;
-      margin-top: 12px;
+      margin-top: 8px;
+    }
+    .home-hero :global(.gorilla-caption) {
+      position: absolute;
+      bottom: 22px;
+      left: -10px;
     }
   }
 </style>

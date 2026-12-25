@@ -1,3 +1,5 @@
+import { changeView } from './change-view';
+
 // Editorial reading ruler, vernier chapter spine, proportional chapter minimap,
 // and mobile floating bookmark drawer.
 
@@ -120,6 +122,12 @@ export function initArticleToc(): void {
   let trackHeight = 1;
   let mobileTocBottom = -1;
   let footerTop = Infinity;
+  // The heading the reader asked for. It stays highlighted and in place until
+  // they scroll away from it.
+  let held:
+    | { heading: HTMLElement; goal?: number; rest: number; y: number }
+    | undefined;
+  let glideFrame = 0;
   let activeId: string | undefined;
   let activeSectionId: string | undefined;
   let pendingFrame = false;
@@ -406,7 +414,9 @@ export function initArticleToc(): void {
       const cursorY = y + scrollInset + 16;
       const reachedEnd = articleBottom - y <= innerHeight;
       let currentId = headings[0].id;
-      if (reachedEnd) {
+      if (held && entryById.has(held.heading.id)) {
+        currentId = held.heading.id;
+      } else if (reachedEnd) {
         currentId = headings.at(-1)!.id;
       } else {
         for (let i = 0; i < headings.length; i++) {
@@ -492,6 +502,102 @@ export function initArticleToc(): void {
     requestAnimationFrame(updateReadingPosition);
   }
 
+  function offsetOf(heading: HTMLElement): number {
+    return heading.getBoundingClientRect().top - scrollInset;
+  }
+
+  function release(): void {
+    cancelAnimationFrame(glideFrame);
+    glideFrame = 0;
+    held = undefined;
+  }
+
+  // Puts the held heading `goal` pixels below its resting place.
+  function place(goal: number): void {
+    if (!held) return;
+    held.goal = goal;
+    window.scrollBy({
+      top: offsetOf(held.heading) - goal,
+      behavior: 'instant',
+    });
+    held.rest = offsetOf(held.heading);
+    held.y = scrollY;
+  }
+
+  // Runs after layout and before paint, so a figure that takes its real height
+  // above the heading never shows as a jump.
+  function keepHeld(): void {
+    if (held?.goal === undefined) return;
+    if (Math.abs(offsetOf(held.heading) - held.goal) >= 1) place(held.goal);
+  }
+
+  // Blocks far from the screen are empty, at a guessed height, until the
+  // browser gets to them. Fill the ones about to show and aim again, until
+  // nothing on the screen is new.
+  function moveTo(heading: HTMLElement): void {
+    held = { heading, rest: 0, y: scrollY };
+    const blocks = [...article!.querySelectorAll('.prose > *')];
+    let empty: Element[];
+    do {
+      place(0);
+      empty = blocks.filter((block) => {
+        const { top, bottom } = block.getBoundingClientRect();
+        return (
+          bottom > 0 &&
+          top < innerHeight &&
+          !block.classList.contains('is-laid-out')
+        );
+      });
+      for (const block of empty) block.classList.add('is-laid-out');
+    } while (empty.length);
+  }
+
+  function glide(reach: number): void {
+    const duration = 320 + (280 * Math.abs(reach)) / innerHeight;
+    let start: number | undefined;
+    const step = (now: number): void => {
+      start ??= now;
+      const progress = Math.min(1, (now - start) / duration);
+      place(reach * (1 - progress) ** 4);
+      glideFrame = progress < 1 ? requestAnimationFrame(step) : 0;
+    };
+    glideFrame = requestAnimationFrame(step);
+  }
+
+  // A near heading is scrolled to. On the way to a far one there would only be
+  // empty blocks to see, so the view turns to it like a page.
+  function goTo(heading: HTMLElement): void {
+    release();
+    const reach = offsetOf(heading);
+    held = { heading, rest: 0, y: scrollY };
+    if (
+      Math.abs(reach) < innerHeight &&
+      !matchMedia('(prefers-reduced-motion: reduce)').matches
+    ) {
+      closeSheet();
+      glide(reach);
+      return;
+    }
+    // From the sheet the page changes in place while the sheet drops away.
+    const kind = sheet?.open ? 'jump' : reach > 0 ? 'jump-down' : 'jump-up';
+    changeView(kind, () => {
+      finishCloseSheet();
+      moveTo(heading);
+    });
+  }
+
+  function releaseIfScrolled(): void {
+    if (held?.goal === undefined || glideFrame) return;
+    if (Math.abs(scrollY - held.y) < 2) return;
+    const moved = Math.abs(offsetOf(held.heading) - held.rest) > 2;
+    // Blocks taking their real height move it as well, and the browser scrolls
+    // to make up for some of that. keepHeld puts those right after layout.
+    const resized =
+      Math.abs(article!.getBoundingClientRect().height - observedHeight) >= 1;
+    if (moved && !resized) release();
+    else held.y = scrollY;
+  }
+
   function jumpTo(id: string, hash: string): void {
     const heading = document.getElementById(id);
     if (!heading) return;
@@ -499,11 +605,9 @@ export function initArticleToc(): void {
       scrollInset = readScrollInset();
       insetDirty = false;
     }
-    window.scrollTo({
-      top: heading.getBoundingClientRect().top + scrollY - scrollInset,
-      behavior: 'instant',
-    });
+    // Before moving, so that Back returns to where the reader was.
     history.pushState(null, '', hash);
+    goTo(heading);
     activateToc(id);
     scheduleReadingPosition();
     heading.tabIndex = -1;
@@ -574,7 +678,6 @@ export function initArticleToc(): void {
     event.preventDefault();
     const details = link.closest('details');
     if (details) details.open = false;
-    closeSheet();
     jumpTo(decodeURIComponent(link.hash.slice(1)), link.hash);
   };
   sidebar?.addEventListener('click', handleTocLinkClick);
@@ -679,7 +782,22 @@ export function initArticleToc(): void {
     });
   }
 
-  window.addEventListener('scroll', scheduleReadingPosition, { passive: true });
+  window.addEventListener(
+    'scroll',
+    () => {
+      releaseIfScrolled();
+      scheduleReadingPosition();
+    },
+    { passive: true },
+  );
+  for (const type of ['wheel', 'pointerdown', 'keydown'])
+    window.addEventListener(type, release, { passive: true });
+  // Back and Forward have a place of their own. Following a link in the text
+  // fires this too, with the address of the heading it leads to.
+  window.addEventListener('popstate', () => {
+    if (held && decodeURIComponent(location.hash.slice(1)) !== held.heading.id)
+      release();
+  });
   window.addEventListener(
     'resize',
     () => {
@@ -694,6 +812,26 @@ export function initArticleToc(): void {
     layoutDirty = true;
     scheduleReadingPosition();
   });
+  // Links in the text travel the same way. The browser still follows them, for
+  // the address and for :target.
+  article.addEventListener('click', (event) => {
+    const link = (event.target as Element | null)?.closest<HTMLAnchorElement>(
+      '.prose a[href^="#"]',
+    );
+    const target =
+      link && document.getElementById(decodeURIComponent(link.hash.slice(1)));
+    if (target) goTo(target);
+  });
+  // An address with a #section was scrolled to before the blocks above it had
+  // their real height. A reload keeps the reader's own place instead.
+  const [visit] = performance.getEntriesByType(
+    'navigation',
+  ) as PerformanceNavigationTiming[];
+  if (visit?.type === 'navigate')
+    requestAnimationFrame(() => {
+      const addressed = article.querySelector<HTMLElement>('.prose :target');
+      if (addressed) moveTo(addressed);
+    });
   let observedHeight = -1;
   new ResizeObserver(([entry]) => {
     const nextHeight = entry?.contentRect.height ?? -1;
@@ -704,6 +842,7 @@ export function initArticleToc(): void {
     if (Math.abs(nextHeight - observedHeight) < 1) return;
     observedHeight = nextHeight;
     layoutDirty = true;
+    keepHeld();
     scheduleReadingPosition();
   }).observe(article);
 }

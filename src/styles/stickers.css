@@ -62,7 +62,7 @@
 }
 .sticker-card img {
   margin-bottom: 4px;
-  transition: transform var(--dur-base) var(--ease-spring);
+  transition: transform var(--dur-spring) var(--ease-spring);
 }
 .sticker-card:hover img {
   transform: scale(1.08) rotate(-2deg);
@@ -83,7 +83,7 @@
   transition: color var(--dur-fast) ease;
 }
 .sticker-card.is-copied img {
-  animation: sticker-pop 280ms var(--ease-spring);
+  animation: sticker-pop 420ms var(--ease-out);
 }
 @keyframes sticker-pop {
   35% {

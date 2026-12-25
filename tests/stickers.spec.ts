@@ -255,34 +255,40 @@ test.describe('动画', () => {
     expect(await animations('no-preference')).toBeGreaterThan(0);
   });
 
-  test('任何动画阶段，贴纸都不会被画面边缘裁掉', async ({ browser }) => {
-    const context = await browser.newContext({
-      viewport: { width: 128, height: 128 },
-      reducedMotion: 'no-preference',
-    });
-    const page = await context.newPage();
-    const cropped: string[] = [];
-    for (const { id } of stickers) {
-      await page.goto(`/stickers/${id}.svg`);
-      for (const phase of [0, 0.25, 0.5, 0.75]) {
-        await page.evaluate((phase) => {
-          for (const animation of document.getAnimations()) {
-            const { delay = 0, duration = 0 } = animation.effect!.getTiming();
-            animation.pause();
-            animation.currentTime = delay + phase * Number(duration);
-          }
-        }, phase);
-        const image = await sharp(
-          await page.screenshot({ omitBackground: true }),
-        )
-          .raw()
-          .toBuffer({ resolveWithObject: true });
-        if (touchesFrame(image)) cropped.push(`${id}@${phase}`);
+  // In four parts, which run side by side: all of them take one browser about
+  // as long as a test may last.
+  const share = Math.ceil(stickers.length / 4);
+  for (const part of [1, 2, 3, 4])
+    test(`任何动画阶段，贴纸都不会被画面边缘裁掉（${part}/4）`, async ({
+      browser,
+    }) => {
+      const context = await browser.newContext({
+        viewport: { width: 128, height: 128 },
+        reducedMotion: 'no-preference',
+      });
+      const page = await context.newPage();
+      const cropped: string[] = [];
+      for (const { id } of stickers.slice(share * (part - 1), share * part)) {
+        await page.goto(`/stickers/${id}.svg`);
+        for (const phase of [0, 0.25, 0.5, 0.75]) {
+          await page.evaluate((phase) => {
+            for (const animation of document.getAnimations()) {
+              const { delay = 0, duration = 0 } = animation.effect!.getTiming();
+              animation.pause();
+              animation.currentTime = delay + phase * Number(duration);
+            }
+          }, phase);
+          const image = await sharp(
+            await page.screenshot({ omitBackground: true }),
+          )
+            .raw()
+            .toBuffer({ resolveWithObject: true });
+          if (touchesFrame(image)) cropped.push(`${id}@${phase}`);
+        }
       }
-    }
-    await context.close();
-    expect(cropped).toEqual([]);
-  });
+      await context.close();
+      expect(cropped).toEqual([]);
+    });
 
   // The page's own emulation does not reach SVG inside <img>, so this one
   // starts a browser whose system preference is set.

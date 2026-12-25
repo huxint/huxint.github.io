@@ -58,8 +58,14 @@
   --text-xl: 1.25rem; /* 20  entry titles, h3 */
   --text-2xl: 1.5rem; /* 24  section titles, h2 */
   --text-3xl: clamp(1.75rem, 1.2rem + 2.2vw, 2.5rem); /* 28–40  page titles */
-  --text-4xl: clamp(2rem, 1.3rem + 3vw, 3rem); /* 32–48  the two heroes */
+  --text-4xl: clamp(2rem, 1.3rem + 3vw, 3rem); /* 32–48  the about page */
+  --text-numeral: calc(var(--rail) * 0.36); /* 43–72  the figure in a rail */
+  /* The home page's name is a multiple of the header's, so that scrolling can
+     shrink one into the other. */
+  --name-ratio: 11;
+  --text-name: calc(var(--text-xl) * var(--name-ratio)); /* 140–220 */
 
+  --weight-light: 300; /* numerals only */
   --weight-regular: 400;
   --weight-medium: 500;
   --weight-bold: 600;
@@ -96,10 +102,37 @@
   --header-height: 60px;
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-smooth: cubic-bezier(0.32, 0.72, 0, 1);
-  --ease-spring: cubic-bezier(0.34, 1.28, 0.64, 1);
+  /* A damped spring: there in a third of the time, 8% past, then settled. */
+  --ease-spring: linear(
+    0,
+    0.054,
+    0.185,
+    0.352,
+    0.525,
+    0.685,
+    0.819,
+    0.924,
+    0.999,
+    1.048,
+    1.074,
+    1.083,
+    1.081,
+    1.071,
+    1.058,
+    1.043,
+    1.029,
+    1.018,
+    1.008,
+    1.001,
+    0.997,
+    0.994,
+    0.993,
+    0.993,
+    1
+  );
   --dur-fast: 140ms;
   --dur-base: 220ms;
-  --dur-slow: 340ms;
+  --dur-spring: 520ms;
 }
 
 :root[data-theme='dark'] {
@@ -251,308 +284,6 @@ small {
   overflow: hidden;
 }
 
-/* Pages glide and share focal elements where the browser supports View Transitions. */
-@media (prefers-reduced-motion: no-preference) {
-  @view-transition {
-    navigation: auto;
-  }
-
-  :root {
-    --vt-exit: 100ms;
-    --vt-enter: 170ms;
-    --vt-morph: 220ms;
-  }
-
-  ::view-transition-group(root) {
-    animation-duration: var(--vt-enter);
-    animation-timing-function: var(--ease-smooth);
-    z-index: 1;
-  }
-  ::view-transition-old(root) {
-    animation: vt-fade-out var(--vt-exit) var(--ease-out) both;
-  }
-  ::view-transition-new(root) {
-    animation: vt-fade-in var(--vt-enter) var(--ease-out) both;
-  }
-
-  /* Persistent sticky header stays above gliding page elements. */
-  ::view-transition-group(site-header) {
-    animation-duration: var(--vt-morph);
-    animation-timing-function: var(--ease-smooth);
-    z-index: 20;
-  }
-  ::view-transition-old(site-header),
-  ::view-transition-new(site-header) {
-    animation-duration: var(--vt-exit);
-    animation-timing-function: ease;
-  }
-
-  /* Active tab underline slides smoothly across the navigation bar. */
-  ::view-transition-group(nav-indicator) {
-    animation-duration: 200ms;
-    animation-timing-function: var(--ease-smooth);
-    z-index: 25;
-  }
-  ::view-transition-image-pair(nav-indicator) {
-    isolation: auto;
-  }
-  ::view-transition-old(nav-indicator),
-  ::view-transition-new(nav-indicator) {
-    width: 100%;
-    height: 100%;
-    mix-blend-mode: normal;
-    animation: none;
-  }
-  ::view-transition-old(nav-indicator) {
-    opacity: 0;
-  }
-  ::view-transition-old(nav-indicator):only-child {
-    opacity: 1;
-    animation: vt-indicator-out 120ms var(--ease-out) both;
-  }
-  ::view-transition-new(nav-indicator):only-child {
-    animation: vt-indicator-in 160ms var(--ease-out) both;
-  }
-
-  /* Directional top-level tab navigation. */
-  :root[data-vt='tab-forward']::view-transition-old(root) {
-    animation: vt-slide-out-left var(--vt-exit) var(--ease-out) both;
-  }
-  :root[data-vt='tab-forward']::view-transition-new(root) {
-    animation: vt-slide-in-right 160ms var(--ease-smooth) both;
-  }
-  :root[data-vt='tab-backward']::view-transition-old(root) {
-    animation: vt-slide-out-right var(--vt-exit) var(--ease-out) both;
-  }
-  :root[data-vt='tab-backward']::view-transition-new(root) {
-    animation: vt-slide-in-left 160ms var(--ease-smooth) both;
-  }
-
-  /* List <-> detail drill navigation: let the shared hero lead briefly before the new
-     body fades in underneath, keeping transitions crisp and responsive. */
-  :root[data-vt='drill-in']::view-transition-old(root) {
-    animation: vt-drill-out-up 100ms var(--ease-out) both;
-  }
-  :root[data-vt='drill-in']::view-transition-new(root) {
-    animation: vt-drill-in-up 180ms var(--ease-smooth) 30ms both;
-  }
-  :root[data-vt='drill-out']::view-transition-old(root) {
-    animation: vt-drill-out-down 100ms var(--ease-out) both;
-  }
-  :root[data-vt='drill-out']::view-transition-new(root) {
-    animation: vt-drill-in-down 170ms var(--ease-smooth) 20ms both;
-  }
-
-  /* Pager prev/next book-page turn between adjacent articles or records. */
-  :root[data-vt='slide-next']::view-transition-old(root) {
-    animation: vt-page-out-left 110ms var(--ease-out) both;
-  }
-  :root[data-vt='slide-next']::view-transition-new(root) {
-    animation: vt-page-in-right 180ms var(--ease-smooth) 15ms both;
-  }
-  :root[data-vt='slide-prev']::view-transition-old(root) {
-    animation: vt-page-out-right 110ms var(--ease-out) both;
-  }
-  :root[data-vt='slide-prev']::view-transition-new(root) {
-    animation: vt-page-in-left 180ms var(--ease-smooth) 15ms both;
-  }
-
-  /* Shared elements: smooth physical deceleration above page root, below header. */
-  ::view-transition-group(.vt-shared) {
-    animation-duration: var(--vt-morph);
-    animation-timing-function: var(--ease-smooth);
-    z-index: 10;
-  }
-
-  /* Single-line shared titles scale uniformly and swap quickly to the crisp target bitmap. */
-  ::view-transition-old(.vt-title-scale),
-  ::view-transition-new(.vt-title-scale) {
-    height: 100%;
-    width: auto;
-    max-width: none;
-    left: 0;
-    right: auto;
-    animation-duration: 110ms;
-    animation-timing-function: ease;
-  }
-
-  /* Multi-line wrapping titles glide cleanly without stretching letterforms or double-ghosting. */
-  ::view-transition-group(.vt-title) {
-    overflow: clip;
-  }
-  ::view-transition-old(.vt-title),
-  ::view-transition-new(.vt-title) {
-    width: 100%;
-    height: auto;
-    top: 0;
-    bottom: auto;
-  }
-  ::view-transition-old(.vt-title) {
-    animation: vt-fade-out 80ms var(--ease-out) both;
-  }
-  ::view-transition-new(.vt-title) {
-    animation: vt-fade-in 130ms var(--ease-out) 20ms both;
-  }
-
-  /* Shared life photos morph aspect ratio cleanly with object-fit: cover.
-     Earlier photos layer above later ones so an offscreen trailing print never
-     fades out on top of an expanding hero photo. */
-  ::view-transition-group(.vt-media) {
-    overflow: clip;
-    border-radius: var(--radius-md);
-  }
-  ::view-transition-group(life-media-0) {
-    z-index: 13;
-  }
-  ::view-transition-group(life-media-1) {
-    z-index: 12;
-  }
-  ::view-transition-group(life-media-2) {
-    z-index: 11;
-  }
-  ::view-transition-old(.vt-media),
-  ::view-transition-new(.vt-media) {
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-    animation-duration: 150ms;
-    animation-timing-function: ease;
-  }
-
-  /* Home gorilla <-> About postage stamp preserves proportions while gliding. */
-  ::view-transition-old(.vt-avatar),
-  ::view-transition-new(.vt-avatar) {
-    width: 100%;
-    height: 100%;
-    object-fit: contain;
-    animation-duration: 180ms;
-    animation-timing-function: ease;
-  }
-
-  /* Unmatched shared snapshots (e.g. target below fold) disappear promptly with the page. */
-  ::view-transition-old(.vt-shared):only-child {
-    animation: vt-fade-out 80ms var(--ease-out) both;
-  }
-  ::view-transition-new(.vt-shared):only-child {
-    animation: vt-fade-in 150ms var(--ease-out) 30ms both;
-  }
-
-  /* Circular ink-wash theme switch sweeps the entire viewport as one layer. */
-  :root[data-vt='theme'] .site-header,
-  :root[data-vt='theme'] .nav-indicator {
-    view-transition-name: none !important;
-  }
-  :root[data-vt='theme']::view-transition-image-pair(root) {
-    isolation: auto;
-  }
-  :root[data-vt='theme']::view-transition-old(root),
-  :root[data-vt='theme']::view-transition-new(root) {
-    animation: none;
-    mix-blend-mode: normal;
-  }
-  :root[data-vt='theme']::view-transition-old(root) {
-    z-index: 1;
-  }
-  :root[data-vt='theme']::view-transition-new(root) {
-    z-index: 2;
-  }
-
-  @keyframes vt-fade-out {
-    to {
-      opacity: 0;
-    }
-  }
-  @keyframes vt-fade-in {
-    from {
-      opacity: 0;
-    }
-  }
-  @keyframes vt-indicator-out {
-    to {
-      opacity: 0;
-      transform: scaleX(0.35);
-    }
-  }
-  @keyframes vt-indicator-in {
-    from {
-      opacity: 0;
-      transform: scaleX(0.35);
-    }
-  }
-  @keyframes vt-slide-out-left {
-    to {
-      opacity: 0;
-      transform: translateX(-16px);
-    }
-  }
-  @keyframes vt-slide-in-right {
-    from {
-      opacity: 0;
-      transform: translateX(16px);
-    }
-  }
-  @keyframes vt-slide-out-right {
-    to {
-      opacity: 0;
-      transform: translateX(16px);
-    }
-  }
-  @keyframes vt-slide-in-left {
-    from {
-      opacity: 0;
-      transform: translateX(-16px);
-    }
-  }
-  @keyframes vt-drill-out-up {
-    to {
-      opacity: 0;
-      transform: translateY(-8px);
-    }
-  }
-  @keyframes vt-drill-in-up {
-    from {
-      opacity: 0;
-      transform: translateY(12px);
-    }
-  }
-  @keyframes vt-drill-out-down {
-    to {
-      opacity: 0;
-      transform: translateY(10px);
-    }
-  }
-  @keyframes vt-drill-in-down {
-    from {
-      opacity: 0;
-      transform: translateY(-8px);
-    }
-  }
-  @keyframes vt-page-out-left {
-    to {
-      opacity: 0;
-      transform: translateX(-24px);
-    }
-  }
-  @keyframes vt-page-in-right {
-    from {
-      opacity: 0;
-      transform: translateX(24px);
-    }
-  }
-  @keyframes vt-page-out-right {
-    to {
-      opacity: 0;
-      transform: translateX(24px);
-    }
-  }
-  @keyframes vt-page-in-left {
-    from {
-      opacity: 0;
-      transform: translateX(-24px);
-    }
-  }
-}
-
 /* Page frame and the shared rail grid */
 .page {
   width: min(100% - var(--page-margin) * 2, var(--wide));
@@ -574,72 +305,139 @@ small {
   grid-column: 1;
 }
 
-/* Year groups: the year stays in the rail while its entries scroll past, and
-   each entry puts its date at the rail's inner edge. */
+/* The one large figure a rail holds: a year, a count, an index. */
+.numeral,
+.year-label {
+  font-family: var(--font-display);
+  font-size: var(--text-numeral);
+  font-weight: var(--weight-light);
+  font-variant-numeric: lining-nums tabular-nums;
+  line-height: 1;
+  letter-spacing: -0.035em;
+}
+
+/* Year groups: the year stands in the rail while its entries scroll past, and
+   each entry keeps its date at the far edge. */
 .year-group {
   display: grid;
   grid-template-columns: var(--rail) minmax(0, 1fr);
   column-gap: var(--gutter);
-  padding-top: 20px;
+  padding-top: 12px;
   border-top: 1px solid var(--rule);
 }
 .year-group + .year-group {
   margin-top: 40px;
 }
 .year-label {
-  grid-area: 1 / 1;
   position: sticky;
-  top: calc(var(--header-height) + 28px);
+  top: calc(var(--header-height) + 12px);
   align-self: start;
   display: flex;
   flex-direction: column;
-  padding-top: 16px;
-  font-size: var(--text-xl);
-  font-weight: var(--weight-title);
-  line-height: var(--leading-title);
-  letter-spacing: var(--tracking-title);
-  font-variant-numeric: tabular-nums;
+  gap: 8px;
+  padding-top: 24px;
 }
 .year-label small {
   color: var(--faint);
   font-family: var(--font-sans);
+  font-size: var(--text-sm);
   font-weight: var(--weight-regular);
   line-height: var(--leading-ui);
   letter-spacing: 0;
 }
-.year-group > ol {
-  grid-area: 1 / 1 / auto / -1;
-}
 .year-entry {
+  position: relative;
   display: grid;
-  grid-template-columns: var(--rail) minmax(0, 1fr);
-  column-gap: var(--gutter);
+  grid-template-columns: minmax(0, var(--measure)) minmax(max-content, 1fr);
+  column-gap: 24px;
   align-items: baseline;
 }
+.year-entry > * {
+  grid-area: 1 / 1;
+}
 .entry-date {
+  grid-column: 2;
   display: flex;
   flex-direction: column;
   align-items: flex-end;
-  color: var(--muted);
+  color: var(--faint);
   font-size: var(--text-xs);
   line-height: var(--leading-ui);
   text-align: right;
 }
 .entry-date time {
+  color: var(--muted);
   font-family: var(--font-mono);
   font-size: var(--text-sm);
   font-variant-numeric: tabular-nums;
 }
-.entry-date span {
-  color: var(--faint);
+
+/* One sheet of paper lies under whichever entry the pointer is on, and slides
+   along as it moves. A title's link covers its whole entry. */
+.sheet-list {
+  position: relative;
+  isolation: isolate;
+}
+.sheet-list > li {
+  position: relative;
+}
+.sheet-link::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+@media (hover: hover) and (min-width: 721px) {
+  .sheet-list::before {
+    content: '';
+    position: absolute;
+    position-anchor: --sheet;
+    inset: anchor(top) -20px anchor(bottom);
+    z-index: -1;
+    border-radius: var(--radius-lg);
+    background: var(--bg-raised);
+    box-shadow: var(--shadow);
+    opacity: 0;
+    /* Hold still while fading out: without an anchor there is no place. */
+    transition:
+      opacity var(--dur-base) ease,
+      inset 0s var(--dur-base) allow-discrete;
+  }
+  .sheet-list:has(> li:hover)::before {
+    opacity: 1;
+    transition:
+      opacity var(--dur-base) ease,
+      inset 360ms var(--ease-smooth);
+  }
+  .sheet-list > li:hover {
+    anchor-name: --sheet;
+  }
+}
+/* Entries come up out of the bottom edge as they are scrolled in. */
+@media screen and (prefers-reduced-motion: no-preference) {
+  @supports (animation-timeline: view()) {
+    .sheet-list > li {
+      /* Longhands, here and wherever a timeline is set: the build's minifier
+         folds a timeline into the shorthand, and browsers reject that. */
+      animation-name: sheet-in;
+      animation-timing-function: linear;
+      animation-fill-mode: both;
+      animation-timeline: view();
+      animation-range: entry 0px entry 150px;
+    }
+  }
+}
+@keyframes sheet-in {
+  from {
+    opacity: 0;
+    transform: translateY(36px);
+  }
 }
 
 /* Shared text pieces. Pages lay these out; none of them restyles the type. */
 .hero-title,
 .page-title,
 .section-title,
-.entry-title,
-.year-label {
+.entry-title {
   font-family: var(--font-display);
 }
 .hero-title,
@@ -783,7 +581,7 @@ small {
   color: var(--accent-ink);
 }
 .action-link svg {
-  transition: transform var(--dur-base) var(--ease-spring);
+  transition: transform var(--dur-spring) var(--ease-spring);
 }
 .action-link.is-primary:hover svg:last-child,
 a:hover > .action-link svg:last-child {
@@ -816,7 +614,7 @@ a:hover > .action-link svg:last-child {
   overflow-wrap: anywhere;
   transition:
     color var(--dur-fast) ease,
-    transform var(--dur-base) var(--ease-spring);
+    transform var(--dur-spring) var(--ease-spring);
 }
 .pager small {
   display: block;
@@ -844,7 +642,7 @@ a:hover > .action-link svg:last-child {
   white-space: nowrap;
   transition:
     color var(--dur-fast) ease,
-    transform var(--dur-base) var(--ease-spring);
+    transform var(--dur-spring) var(--ease-spring);
 }
 .back-link:hover {
   color: var(--accent-ink);
@@ -1019,7 +817,7 @@ a:hover > .action-link svg:last-child {
   transition:
     color var(--dur-fast) ease,
     background-color var(--dur-fast) ease,
-    transform var(--dur-base) var(--ease-spring);
+    transform var(--dur-spring) var(--ease-spring);
 }
 .icon-button:hover {
   color: var(--text);
@@ -1030,9 +828,26 @@ a:hover > .action-link svg:last-child {
 }
 
 /* On a phone the larger steps of the scale come down one notch, so no page
-   needs its own small-screen type rules. */
+   needs its own small-screen type rules. The home page's name steps down
+   earlier, to keep room for the gorilla beside it. */
+@media (max-width: 1180px) {
+  :root {
+    --name-ratio: 10;
+  }
+}
+@media (max-width: 1000px) {
+  :root {
+    --name-ratio: 8.5;
+  }
+}
+@media (max-width: 860px) {
+  :root {
+    --name-ratio: 7;
+  }
+}
 @media (max-width: 720px) {
   :root {
+    --text-name: 25.5vw;
     --text-prose: 1rem;
     --text-lg: 1.0625rem;
     --text-xl: 1.125rem;
@@ -1060,7 +875,7 @@ a:hover > .action-link svg:last-child {
     flex-direction: row;
     align-items: baseline;
     gap: 10px;
-    padding: 0 0 4px;
+    padding: 0 0 6px;
   }
   .pager {
     grid-template-columns: 1fr;

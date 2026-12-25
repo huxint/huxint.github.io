@@ -8,6 +8,7 @@ import '../../styles/tags.css';
 
 const tags = getTags(await getPosts());
 // One row per article count, most-written topics first.
+const sizes = ['3xl', '2xl', '2xl', 'xl'];
 const tiers = [...Map.groupBy(tags, ([, tagged]) => tagged.length)].sort(
   ([left], [right]) => right - left,
 );
@@ -47,9 +48,15 @@ const tiers = [...Map.groupBy(tags, ([, tagged]) => tagged.length)].sort(
             </div>
           </div>
           <ol class="tag-tiers">
-            {tiers.map(([count, entries]) => (
-              <li class="tag-tier" data-tag-tier>
-                <p class="tag-tier-count label">{count} 篇</p>
+            {tiers.map(([count, entries], index) => (
+              <li
+                class="tag-tier"
+                style={`--size: var(--text-${sizes[index] ?? 'lg'})`}
+                data-tag-tier
+              >
+                <p class="tag-tier-count label">
+                  <span class="numeral">{count}</span> 篇
+                </p>
                 <ul class="tag-tier-tags">
                   {entries.map(([tag, tagged]) => (
                     <li

@@ -1,4 +1,5 @@
-/* Tags read as a table: one row per article count, most-written first. */
+/* Tags read as a table: one row per article count, most-written first and
+   largest. */
 .tag-toolbar {
   margin-bottom: 20px;
 }
@@ -23,17 +24,20 @@
   display: grid;
   grid-template-columns: var(--rail) minmax(0, 1fr);
   column-gap: var(--gutter);
-  align-items: baseline;
-  padding-block: 16px;
+  align-items: center;
+  padding-block: 18px;
   border-top: 1px solid var(--rule);
 }
 .tag-tier:last-child {
   border-bottom: 1px solid var(--rule);
 }
 .tag-tier-count {
-  justify-self: end;
-  font-variant-numeric: tabular-nums;
+  color: var(--faint);
   white-space: nowrap;
+}
+.tag-tier-count .numeral {
+  margin-right: 4px;
+  color: var(--text);
 }
 .tag-tier-tags {
   display: flex;
@@ -46,8 +50,9 @@
   display: inline-flex;
   min-height: 36px;
   align-items: center;
-  font-size: var(--text-lg);
-  font-weight: var(--weight-medium);
+  font-family: var(--font-display);
+  font-size: var(--size);
+  font-weight: var(--weight-title);
   line-height: var(--leading-title);
   overflow-wrap: anywhere;
   transition: color var(--dur-fast) ease;
@@ -126,12 +131,9 @@
     flex-basis: 100%;
   }
   .tag-tier {
-    grid-template-columns: 44px minmax(0, 1fr);
-    column-gap: 16px;
+    grid-template-columns: 78px minmax(0, 1fr);
+    column-gap: 14px;
     padding-block: 12px;
-  }
-  .tag-tier-count {
-    justify-self: start;
   }
   .tag-tier-tags {
     gap: 0 22px;

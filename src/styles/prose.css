@@ -53,6 +53,12 @@
 .prose > .footnotes:nth-child(n + 12) {
   contain-intrinsic-size: auto 200px;
 }
+/* Laid out by toc.ts ahead of a jump. Contained as they are on screen, so that
+   they take the same height. */
+.prose > .is-laid-out:nth-child(n + 12):not(h2, h3, h4, h5, h6) {
+  contain: content;
+  content-visibility: visible;
+}
 .prose p {
   margin: 1.3em 0;
 }
@@ -67,10 +73,22 @@
 }
 .prose h2 {
   margin: 2.6em 0 0.9em;
-  padding-top: 0.9em;
-  border-top: 1px solid var(--rule);
+  padding-top: calc(0.9em + 1px);
   font-size: var(--text-2xl);
   letter-spacing: var(--tracking-title);
+}
+.prose h2::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  height: 1px;
+  background: var(--rule);
+  transform-origin: left;
+  transition: transform 1100ms var(--ease-smooth);
+}
+.prose h2.is-waiting::before {
+  transform: scaleX(0);
+  transition: none;
 }
 .prose h3 {
   margin: 2em 0 0.7em;
@@ -115,10 +133,14 @@
 .prose mark {
   padding: 0.06em 0.16em;
   border-radius: var(--radius-xs);
-  background: var(--highlight-bg);
+  background: linear-gradient(var(--highlight-bg) 0 0) no-repeat 0 0 / 100% 100%;
   color: var(--highlight-ink);
-  -webkit-box-decoration-break: clone;
-  box-decoration-break: clone;
+  /* Broken over lines the marker runs on, one line after the other. */
+  transition: background-size 900ms var(--ease-smooth);
+}
+.prose mark.is-waiting {
+  background-size: 0% 100%;
+  transition: none;
 }
 .prose u {
   text-decoration-thickness: 1px;
@@ -610,6 +632,14 @@
   color: var(--muted);
   font-size: var(--text-sm);
 }
+.prose .render-block.is-rendered iframe {
+  animation: figure-in 520ms var(--ease-out);
+}
+@keyframes figure-in {
+  from {
+    opacity: 0;
+  }
+}
 .prose .render-error {
   margin: 0;
   color: var(--annotation-caution);
@@ -639,8 +669,10 @@
 .prose .footnotes h2 {
   margin-top: 0.4em;
   padding-top: 0;
-  border-top: 0;
   font-size: var(--text-lg);
+}
+.prose .footnotes h2::before {
+  display: none;
 }
 .prose .footnotes ol {
   padding-left: 1.4em;
@@ -786,6 +818,12 @@
   }
   .prose h2 {
     break-after: avoid;
+  }
+  .prose h2.is-waiting::before {
+    transform: none;
+  }
+  .prose mark.is-waiting {
+    background-size: 100% 100%;
   }
   .prose .table-scroll,
   .prose .katex-display {

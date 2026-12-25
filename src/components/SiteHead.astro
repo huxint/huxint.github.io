@@ -59,6 +59,17 @@ const speculationRules = JSON.stringify({
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <meta name="color-scheme" content="light dark" />
+{
+  /* Inline on purpose: Chrome settles whether an incoming page joins the
+     transition before an uncached stylesheet has arrived. */
+}
+<style is:inline>
+  @media (prefers-reduced-motion: no-preference) {
+    @view-transition {
+      navigation: auto;
+    }
+  }
+</style>
 <meta name="theme-color" content="#f6f2ea" />
 <meta name="description" content={description} />
 <meta name="generator" content={Astro.generator} />
@@ -114,6 +125,13 @@ const speculationRules = JSON.stringify({
             : 'light';
       document.documentElement.dataset.theme = t;
       document.documentElement.classList.add('js');
+      // Only the first page of a visit makes an entrance: links within the site
+      // bring their own transition, and Back or a reload is not a first visit.
+      if (
+        performance.getEntriesByType('navigation')[0]?.type === 'navigate' &&
+        !document.referrer.startsWith(location.origin + '/')
+      )
+        document.documentElement.classList.add('arriving');
       const m = document.querySelector('meta[name="theme-color"]');
       if (m) m.content = t === 'dark' ? '#161619' : '#f6f2ea';
     };

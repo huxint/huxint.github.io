@@ -81,7 +81,9 @@
 .readme-body > h2:first-child {
   margin-top: 0;
   padding-top: 0;
-  border-top: 0;
+}
+.readme-body > h2:first-child::before {
+  display: none;
 }
 .readme-body th,
 .readme-body td {

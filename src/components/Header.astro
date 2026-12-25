@@ -17,7 +17,10 @@ const links = [
 ---
 
 <a class="skip-link" href="#main">跳到正文</a>
-<header class="site-header" data-pagefind-ignore>
+<header
+  class:list={['site-header', { 'is-home': path === '/' }]}
+  data-pagefind-ignore
+>
   <div class="header-inner">
     <a class="wordmark" href="/" aria-label={`${site.name} 首页`}
       >{site.name}<span>.</span></a
@@ -37,10 +40,10 @@ const links = [
             }
           >
             {link.label}
-            {link.active && <span class="nav-indicator" aria-hidden="true" />}
           </a>
         ))
       }
+      <span class="nav-indicator" aria-hidden="true"></span>
     </nav>
     <div class="header-tools">
       <a
@@ -95,14 +98,34 @@ const links = [
   .wordmark span {
     color: var(--accent);
   }
+  /* On the home page the large name shrinks into this place; index.astro has
+     the other half and the distance. */
+  @media (min-width: 721px) and (prefers-reduced-motion: no-preference) {
+    @supports (animation-timeline: scroll()) {
+      .is-home .wordmark {
+        animation-name: wordmark-in;
+        animation-timing-function: linear;
+        animation-fill-mode: both;
+        animation-timeline: scroll(root);
+        animation-range: 0px var(--dock);
+      }
+    }
+  }
+  @keyframes wordmark-in {
+    0%,
+    99.5% {
+      opacity: 0;
+      visibility: hidden;
+    }
+  }
   .site-nav {
+    position: relative;
     display: flex;
     align-items: center;
     gap: 28px;
     height: 100%;
   }
   .site-nav a {
-    position: relative;
     display: flex;
     align-items: center;
     height: 100%;
@@ -112,25 +135,6 @@ const links = [
     white-space: nowrap;
     transition: color var(--dur-fast) ease;
   }
-  .site-nav a:not(.active)::after {
-    content: '';
-    position: absolute;
-    right: 0;
-    bottom: -1px;
-    left: 0;
-    height: 2px;
-    border-radius: 1px;
-    background: var(--rule-strong);
-    opacity: 0;
-    transform: scaleX(0.5);
-    transition:
-      opacity var(--dur-fast) ease,
-      transform var(--dur-base) var(--ease-out);
-  }
-  .site-nav a:not(.active):hover::after {
-    opacity: 1;
-    transform: none;
-  }
   .site-nav a:hover {
     color: var(--text);
   }
@@ -138,15 +142,34 @@ const links = [
     color: var(--text);
     font-weight: var(--weight-medium);
   }
+  /* One mark, under the current section or the link the pointer is on. */
+  .site-nav a:is(.active, :hover, :focus-visible) {
+    anchor-name: --nav;
+  }
+  .site-nav:has(a:is(:hover, :focus-visible)) a:not(:hover, :focus-visible) {
+    anchor-name: none;
+  }
   .nav-indicator {
     position: absolute;
-    right: 0;
+    position-anchor: --nav;
+    right: anchor(right);
     bottom: -1px;
-    left: 0;
+    left: anchor(left);
     height: 2px;
     border-radius: 1px;
     background: var(--accent);
+    transition:
+      left 380ms var(--ease-smooth),
+      right 380ms var(--ease-smooth);
     view-transition-name: nav-indicator;
+  }
+  .site-nav:not(:has(.active)) .nav-indicator {
+    view-transition-name: none;
+  }
+  @supports not (anchor-name: --nav) {
+    .site-nav a.active {
+      box-shadow: inset 0 -2px var(--accent);
+    }
   }
   .header-tools {
     display: flex;
@@ -163,6 +186,12 @@ const links = [
     .site-header {
       --wordmark-row: 46px;
       top: calc(var(--wordmark-row) * -1);
+    }
+    .site-header.is-home {
+      --wordmark-row: 0px;
+    }
+    .is-home .wordmark {
+      display: none;
     }
     .header-inner {
       grid-template-columns: minmax(0, 1fr) auto;

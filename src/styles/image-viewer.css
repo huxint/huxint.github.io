@@ -95,7 +95,7 @@
   color: #f2eee8;
   transition:
     background-color var(--dur-fast) ease,
-    transform var(--dur-base) var(--ease-spring),
+    transform var(--dur-spring) var(--ease-spring),
     opacity 220ms var(--ease-out);
 }
 .image-viewer-button:hover {

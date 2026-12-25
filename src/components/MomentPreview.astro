@@ -30,7 +30,8 @@ const media = [photos && `${photos} 张照片`, videos && `${videos} 段视频`]
 >
   <p class="entry-date">
     <time datetime={date.toISOString()}>{shortDate(date)}</time>
-    <span>{[momentWeekday(moment), location].filter(Boolean).join(' · ')}</span>
+    <span>{momentWeekday(moment)}</span>
+    {location && <span>{location}</span>}
     {draft && <span class="draft-badge">草稿</span>}
   </p>
   <div class="moment-preview-body">
@@ -67,7 +68,7 @@ const media = [photos && `${photos} 张照片`, videos && `${videos} 段视频`]
 </a>
 
 <style>
-  /* Up to three photos and the opening lines; the date sits in the rail. */
+  /* Up to three photos and the opening lines. */
   .moment-preview {
     align-items: start;
     padding-block: 18px 20px;
@@ -84,7 +85,6 @@ const media = [photos && `${photos} 张照片`, videos && `${videos} 段视频`]
   }
   .moment-preview-body {
     min-width: 0;
-    max-width: var(--measure);
   }
   .moment-preview-prints {
     display: grid;
@@ -100,7 +100,7 @@ const media = [photos && `${photos} 张照片`, videos && `${videos} 段视频`]
     object-fit: cover;
     border-radius: var(--radius-xs);
     background: var(--surface);
-    transition: filter 300ms ease;
+    transition: transform var(--dur-spring) var(--ease-spring);
   }
   .moment-preview-prints :global(img:first-child) {
     border-top-left-radius: var(--radius-md);
@@ -133,8 +133,15 @@ const media = [photos && `${photos} 张照片`, videos && `${videos} 段视频`]
   .moment-preview:hover .entry-date time {
     color: var(--accent-ink);
   }
-  .moment-preview:hover .moment-preview-prints :global(img) {
-    filter: brightness(1.04) saturate(1.04);
+  /* Loose prints, nudged by the pointer. */
+  .moment-preview:hover .moment-preview-prints :global(img:nth-child(1)) {
+    transform: translate(-3px, -3px) rotate(-1.6deg);
+  }
+  .moment-preview:hover .moment-preview-prints :global(img:nth-child(2)) {
+    transform: translateY(-7px) rotate(0.5deg);
+  }
+  .moment-preview:hover .moment-preview-prints :global(img:nth-child(3)) {
+    transform: translate(3px, -2px) rotate(1.8deg);
   }
   .moment-preview:hover .moment-preview-read :global(svg) {
     transform: translateX(3px);

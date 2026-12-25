@@ -1,9 +1,9 @@
+import { changeView } from './change-view';
+
 const themeButton = document.querySelector<HTMLButtonElement>(
   '[data-theme-toggle]',
 );
 const systemTheme = matchMedia('(prefers-color-scheme: dark)');
-const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
-let transitionToken = 0;
 
 function storedTheme(): string | null {
   try {
@@ -43,6 +43,25 @@ if ((document as Document & { prerendering?: boolean }).prerendering) {
   );
 }
 
+// Outlines of a drop of ink soaking outwards until it covers `reach` pixels in
+// every direction: lobed while small, nearly round as it leaves the screen.
+function inkOutlines(x: number, y: number, reach: number): string[] {
+  const [a, b, c] = Array.from({ length: 3 }, () => Math.random() * 6.28);
+  return [0, 1, 2, 3].map((step) => {
+    const spread = step / 3;
+    const points = Array.from({ length: 180 }, (_, index) => {
+      const angle = (index / 180) * Math.PI * 2;
+      const lobes =
+        0.11 * Math.sin(3 * angle + a + step * 0.5) +
+        0.06 * Math.sin(7 * angle + b - step * 0.4) +
+        0.03 * Math.sin(15 * angle + c);
+      const radius = reach * spread * 1.16 * (1 + lobes * (1 - spread / 2));
+      return `${(x + Math.cos(angle) * radius).toFixed(1)}px ${(y + Math.sin(angle) * radius).toFixed(1)}px`;
+    });
+    return `polygon(${points.join(',')})`;
+  });
+}
+
 themeButton?.addEventListener('click', () => {
   const theme =
     document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
@@ -50,13 +69,12 @@ themeButton?.addEventListener('click', () => {
     localStorage.setItem('theme', theme);
   } catch {}
 
-  if (
-    reducedMotion.matches ||
-    typeof document.startViewTransition !== 'function'
-  ) {
+  const transition = changeView(`theme-${theme}`, () => {
     applyTheme(theme);
-    return;
-  }
+    // Let MutationObservers (embedded figure iframes) sync before capturing the new frame.
+    return Promise.resolve();
+  });
+  if (!transition) return;
 
   const rect = themeButton.getBoundingClientRect();
   const x = rect.left + rect.width / 2;
@@ -65,39 +83,25 @@ themeButton?.addEventListener('click', () => {
     Math.max(x, innerWidth - x),
     Math.max(y, innerHeight - y),
   );
-  const root = document.documentElement;
-  const token = ++transitionToken;
-  root.dataset.vt = 'theme';
-
-  const transition = document.startViewTransition(() => {
-    applyTheme(theme);
-    // Let MutationObservers (embedded figure iframes) sync before capturing the new frame.
-    return Promise.resolve();
-  });
-
+  const dark = theme === 'dark';
+  let ink: Animation | undefined;
   transition.ready
     .then(() => {
-      root.animate(
+      const outlines = inkOutlines(x, y, radius);
+      ink = document.documentElement.animate(
+        { clipPath: dark ? outlines : outlines.reverse() },
         {
-          clipPath: [
-            `circle(0px at ${x}px ${y}px)`,
-            `circle(${radius}px at ${x}px ${y}px)`,
-          ],
-        },
-        {
-          duration: 420,
-          easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
-          pseudoElement: '::view-transition-new(root)',
+          duration: 720,
+          easing: 'cubic-bezier(0.45, 0, 0.2, 1)',
+          fill: 'forwards',
+          pseudoElement: `::view-transition-${dark ? 'new' : 'old'}(root)`,
         },
       );
     })
     .catch(() => {});
 
-  transition.finished.finally(() => {
-    if (transitionToken === token && root.dataset.vt === 'theme') {
-      delete root.dataset.vt;
-    }
-  });
+  // Its last frame is held to the end, and would clip the next change too.
+  void transition.finished.finally(() => ink?.cancel());
 });
 
 systemTheme.addEventListener('change', ({ matches }) => {

@@ -80,6 +80,7 @@ test('文章列表进入文章页启用共享标题过渡并在结束后清理�
     expect.arrayContaining([
       '::view-transition-group(site-header)',
       '::view-transition-group(nav-indicator)',
+      '::view-transition-group(site-name)',
       '::view-transition-group(post-title)',
     ]),
   );
@@ -201,4 +202,28 @@ test('文章标签页切换时保留滑块过渡状态', async ({ page }) => {
     el.style.getPropertyValue('--tab-x'),
   );
   expect(nextX).not.toBe(initialX);
+});
+
+test('过渡还没结束时点击导航，立即生效', async ({ page }) => {
+  await page.goto('/');
+  // Hold the next page's transition open until the click arrives.
+  await page.addInitScript(() => {
+    window.addEventListener('pagereveal', (event) => {
+      void event.viewTransition?.ready.then(() => {
+        for (const animation of document.getAnimations()) animation.pause();
+        Reflect.set(window, '__held', true);
+      });
+    });
+  });
+  const navigation = page.getByRole('navigation', { name: '主导航' });
+  const projects = (await navigation
+    .getByRole('link', { name: '项目', exact: true })
+    .boundingBox())!;
+  await navigation.getByRole('link', { name: '生活', exact: true }).click();
+  await page.waitForFunction(() => Reflect.get(window, '__held'));
+  await page.mouse.click(
+    projects.x + projects.width / 2,
+    projects.y + projects.height / 2,
+  );
+  await expect(page).toHaveURL('/projects/');
 });

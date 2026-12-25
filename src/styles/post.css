@@ -259,7 +259,7 @@
 }
 .toc-row:has(> a[aria-current='location']) .toc-num,
 .toc-group[data-state='active'] > .toc-row .toc-num {
-  color: var(--accent);
+  color: var(--accent-ink);
   opacity: 1;
 }
 .toc-group[data-state='active'] > .toc-row a:not([aria-current]) {

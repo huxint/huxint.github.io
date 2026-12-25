@@ -25,7 +25,7 @@ const groups = Map.groupBy(moments, (moment) => yearOf(moment.data.date));
                 {year}
                 <small>{moments.length} 条</small>
               </p>
-              <ol aria-label={`${year} 年的记录`}>
+              <ol class="sheet-list" aria-label={`${year} 年的记录`}>
                 {moments.map((moment, momentIndex) => (
                   <li>
                     <MomentPreview
@@ -49,3 +49,7 @@ const groups = Map.groupBy(moments, (moment) => yearOf(moment.data.date));
     }
   </main>
 </BaseLayout>
+<script>
+  import { develop } from '../../scripts/develop';
+  develop(document.querySelectorAll('.moment-preview-prints img'));
+</script>
