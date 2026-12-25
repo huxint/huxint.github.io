@@ -53,7 +53,6 @@ const head = await sharp(png)
   .resize(640, 640)
   .png()
   .toBuffer();
-await sharp(head).webp({ quality: 92 }).toFile('public/images/gorilla.webp');
 await sharp(head)
   .resize(184, 184)
   .webp({ quality: 88 })
@@ -65,5 +64,5 @@ await sharp(head)
   .webp({ quality: 92 })
   .toFile('public/images/gorilla-share.webp');
 console.log(
-  'wrote gorilla-portrait.webp, gorilla.webp, gorilla-peek.webp and gorilla-share.webp',
+  'wrote gorilla-portrait.webp, gorilla-peek.webp and gorilla-share.webp',
 );

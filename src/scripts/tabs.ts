@@ -38,11 +38,28 @@ function positionIndicator(
 }
 
 function syncAllIndicators(): void {
+  const updates: { list: HTMLElement; nextX: string; nextW: string }[] = [];
   for (const group of groups) {
     const active = tabsOf(group).find(
       (tab) => tab.getAttribute('aria-selected') === 'true',
     );
-    if (active) positionIndicator(group, active, false);
+    if (!active) continue;
+    const list = group.querySelector<HTMLElement>(':scope > .tabs-list');
+    if (!list || !active.offsetWidth) continue;
+    const nextX = `${active.offsetLeft}px`;
+    const nextW = `${active.offsetWidth}px`;
+    if (
+      list.style.getPropertyValue('--tab-x') === nextX &&
+      list.style.getPropertyValue('--tab-w') === nextW
+    )
+      continue;
+    updates.push({ list, nextX, nextW });
+  }
+  for (const { list, nextX, nextW } of updates) {
+    list.removeAttribute('data-tabs-animated');
+    list.style.setProperty('--tab-x', nextX);
+    list.style.setProperty('--tab-w', nextW);
+    list.setAttribute('data-tabs-ready', '');
   }
 }
 

@@ -8,7 +8,7 @@ const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 // was. Rects include a transform still under way, so typing on never jumps.
 function moveItems(
   prevShown: HTMLElement[],
-  animated: Set<HTMLElement>,
+  animations: Animation[],
   change: () => HTMLElement[],
 ): HTMLElement[] {
   if (reducedMotion.matches) return change();
@@ -16,10 +16,8 @@ function moveItems(
   const before = new Map<HTMLElement, DOMRect>();
   for (const item of prevShown) before.set(item, item.getBoundingClientRect());
   const shown = change();
-  for (const item of animated) {
-    for (const animation of item.getAnimations()) animation.cancel();
-  }
-  animated.clear();
+  for (const animation of animations) animation.cancel();
+  animations.length = 0;
   const after = shown.map((item) => item.getBoundingClientRect());
   shown.forEach((item, index) => {
     const from = before.get(item);
@@ -28,12 +26,13 @@ function moveItems(
     const x = from ? from.left - to.left : 0;
     const y = from ? from.top - to.top : 0;
     if (from && !x && !y) return;
-    animated.add(item);
-    item.animate(
-      from
-        ? [{ transform: `translate(${x}px, ${y}px)` }, { transform: 'none' }]
-        : [{ opacity: 0, transform: 'scale(0.92)' }, { opacity: 1 }],
-      { duration: 380, easing: 'cubic-bezier(0.32, 0.72, 0, 1)' },
+    animations.push(
+      item.animate(
+        from
+          ? [{ transform: `translate(${x}px, ${y}px)` }, { transform: 'none' }]
+          : [{ opacity: 0, transform: 'scale(0.92)' }, { opacity: 1 }],
+        { duration: 380, easing: 'cubic-bezier(0.32, 0.72, 0, 1)' },
+      ),
     );
   });
   return shown;
@@ -72,7 +71,7 @@ export function bindGroupFilter({
     ),
   }));
 
-  const animated = new Set<HTMLElement>();
+  const animations: Animation[] = [];
   let visibleMovers: HTMLElement[] = [];
 
   function filter(): HTMLElement[] {
@@ -81,7 +80,7 @@ export function bindGroupFilter({
     const nextVisible: HTMLElement[] = [];
     for (const { group, heading, items } of sections) {
       let visible = 0;
-      const start = nextVisible.length;
+      nextVisible.push(heading);
       for (const item of items) {
         const hide = !item.text.includes(query);
         item.element.hidden = hide;
@@ -91,7 +90,7 @@ export function bindGroupFilter({
         }
       }
       group.hidden = visible === 0;
-      if (visible > 0) nextVisible.splice(start, 0, heading);
+      if (visible === 0) nextVisible.pop();
       shown += visible;
     }
     empty.hidden = shown > 0;
@@ -100,7 +99,7 @@ export function bindGroupFilter({
   }
 
   function apply(): void {
-    visibleMovers = moveItems(visibleMovers, animated, filter);
+    visibleMovers = moveItems(visibleMovers, animations, filter);
   }
 
   function reset(focus: boolean): void {

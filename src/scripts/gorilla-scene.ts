@@ -110,6 +110,10 @@ export async function mountGorilla(element: HTMLElement): Promise<void> {
     // Keep the last rendered frame intact for cross-document View Transition snapshots.
     preserveDrawingBuffer: true,
   });
+  const disposeRenderer = () => {
+    renderer.forceContextLoss();
+    renderer.dispose();
+  };
   if (!allowSoftware) {
     const gl = renderer.getContext();
     const debug = gl.getExtension('WEBGL_debug_renderer_info');
@@ -119,14 +123,14 @@ export async function mountGorilla(element: HTMLElement): Promise<void> {
         : gl.getParameter(gl.RENDERER),
     );
     if (/swiftshader|llvmpipe|softpipe|software|basic render/i.test(name)) {
-      renderer.dispose();
+      disposeRenderer();
       throw new Error('Software WebGL');
     }
   }
 
   const sculptData = await loadSculptData();
   if (leavingPage || !element.isConnected) {
-    renderer.dispose();
+    disposeRenderer();
     return;
   }
 
@@ -184,6 +188,7 @@ export async function mountGorilla(element: HTMLElement): Promise<void> {
 
   let inView = true;
   let hasContext = true;
+  let hasRendered = false;
   let motionEnabled = !reducedMotion.matches;
   let frame = 0;
   let lastRender = 0;
@@ -254,6 +259,10 @@ export async function mountGorilla(element: HTMLElement): Promise<void> {
       shadowHeadY = head.rotation.y;
     }
     renderer.render(scene, camera);
+    if (!hasRendered) {
+      hasRendered = true;
+      showCanvas(true);
+    }
   }
 
   function animate(time: number) {
@@ -356,20 +365,16 @@ export async function mountGorilla(element: HTMLElement): Promise<void> {
       pointerX = event.clientX;
       pointerY = event.clientY;
       draw();
-    } else if (event.pointerType === 'mouse' && motionEnabled) {
-      const bounds = canvas.getBoundingClientRect();
+    } else if (
+      event.pointerType === 'mouse' &&
+      motionEnabled &&
+      lastWidth &&
+      lastHeight
+    ) {
       headX =
-        MathUtils.clamp(
-          (event.clientY - bounds.top) / bounds.height - 0.5,
-          -0.5,
-          0.5,
-        ) * 0.25;
+        MathUtils.clamp(event.offsetY / lastHeight - 0.5, -0.5, 0.5) * 0.25;
       headY =
-        MathUtils.clamp(
-          (event.clientX - bounds.left) / bounds.width - 0.5,
-          -0.5,
-          0.5,
-        ) * 0.43;
+        MathUtils.clamp(event.offsetX / lastWidth - 0.5, -0.5, 0.5) * 0.43;
     }
   });
 
@@ -441,6 +446,7 @@ export async function mountGorilla(element: HTMLElement): Promise<void> {
   canvas.addEventListener('webglcontextlost', (event) => {
     event.preventDefault();
     hasContext = false;
+    hasRendered = false;
     showCanvas(false);
     syncAnimation();
   });
@@ -448,7 +454,6 @@ export async function mountGorilla(element: HTMLElement): Promise<void> {
     hasContext = true;
     shadowYaw = NaN;
     resize();
-    showCanvas(true);
     syncAnimation();
   });
 
@@ -481,9 +486,8 @@ export async function mountGorilla(element: HTMLElement): Promise<void> {
   // any pending click or navigation event can run without waiting on shaders.
   await new Promise<void>((resolve) => setTimeout(resolve, 0));
   if (leavingPage || !element.isConnected) {
-    renderer.dispose();
+    disposeRenderer();
     return;
   }
-  showCanvas(true);
   syncAnimation();
 }

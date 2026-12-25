@@ -347,13 +347,13 @@ const calendar = await getContributionCalendar('huxint');
   .calendar-scroll {
     display: flex;
     flex-direction: row-reverse;
-    margin: 8px -4px -4px;
+    margin: 6px -6px -6px;
     overflow-x: auto;
     scrollbar-width: none;
   }
   .calendar-body {
     flex: 1;
-    padding: 4px;
+    padding: 6px;
     overflow: clip;
     --columns: repeat(var(--weeks), minmax(0, 1fr));
   }
@@ -382,7 +382,7 @@ const calendar = await getContributionCalendar('huxint');
     .calendar-days::after {
       content: '';
       position: absolute;
-      inset: -4px -40% -4px -4px;
+      inset: -6px -40% -6px -6px;
       z-index: 2;
       pointer-events: none;
       background: linear-gradient(
@@ -406,7 +406,7 @@ const calendar = await getContributionCalendar('huxint');
       opacity: 1;
     }
     to {
-      transform: translateX(100%);
+      transform: translateX(74%);
       opacity: 0;
     }
   }

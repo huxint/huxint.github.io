@@ -132,6 +132,7 @@ export function initArticleToc(onFirstMeasure?: () => () => void): void {
     | undefined;
   let glideFrame = 0;
   let keepInViewFrame = 0;
+  let autofoldTimer = 0;
   let activeId: string | undefined;
   let activeSectionId: string | undefined;
   let pendingFrame = false;
@@ -140,8 +141,7 @@ export function initArticleToc(onFirstMeasure?: () => () => void): void {
   let sidebarVisible = false;
   let fabVisible = false;
   let proseBlocks: Element[] | undefined;
-  let headerPassed = false;
-  let footerVisible = false;
+  let lastFabShown: boolean | undefined;
   let sheetPopulated = false;
   let lastTelemetry = '';
   let lastFabPct = '';
@@ -179,13 +179,23 @@ export function initArticleToc(onFirstMeasure?: () => () => void): void {
     lastTrailScale = '';
   }
 
-  function updateScrollFades(): void {
+  function readScrollFades(): [boolean, boolean] {
+    if (!scrollBox) return [false, false];
+    return [
+      scrollBox.scrollTop > 4,
+      scrollBox.scrollTop + scrollBox.clientHeight < scrollBox.scrollHeight - 4,
+    ];
+  }
+
+  function applyScrollFades(hasTop: boolean, hasBottom: boolean): void {
     if (!scrollBox) return;
-    const hasTop = scrollBox.scrollTop > 4;
-    const hasBottom =
-      scrollBox.scrollTop + scrollBox.clientHeight < scrollBox.scrollHeight - 4;
     scrollBox.classList.toggle('has-top-fade', hasTop);
     scrollBox.classList.toggle('has-bottom-fade', hasBottom);
+  }
+
+  function updateScrollFades(): void {
+    const [hasTop, hasBottom] = readScrollFades();
+    applyScrollFades(hasTop, hasBottom);
   }
 
   function syncFabHeading(): void {
@@ -236,13 +246,9 @@ export function initArticleToc(onFirstMeasure?: () => () => void): void {
       sidebarDirty = false;
     }
 
-    const hasTopFade =
-      nextSidebarVisible && scrollBox ? scrollBox.scrollTop > 4 : false;
-    const hasBottomFade =
-      nextSidebarVisible && scrollBox
-        ? scrollBox.scrollTop + scrollBox.clientHeight <
-          scrollBox.scrollHeight - 4
-        : false;
+    const [hasTopFade, hasBottomFade] = nextSidebarVisible
+      ? readScrollFades()
+      : [false, false];
 
     const commitFirst = firstMeasure?.();
     firstMeasure = undefined;
@@ -287,10 +293,7 @@ export function initArticleToc(onFirstMeasure?: () => () => void): void {
       }
     }
 
-    if (sidebarVisible && scrollBox) {
-      scrollBox.classList.toggle('has-top-fade', hasTopFade);
-      scrollBox.classList.toggle('has-bottom-fade', hasBottomFade);
-    }
+    if (sidebarVisible) applyScrollFades(hasTopFade, hasBottomFade);
 
     commitFirst?.();
   }
@@ -324,9 +327,11 @@ export function initArticleToc(onFirstMeasure?: () => () => void): void {
     }
   }
 
-  function keepActiveInView(targetLink: HTMLAnchorElement): void {
+  function computeKeepInViewTop(
+    targetLink: HTMLAnchorElement,
+  ): number | undefined {
     if (!scrollBox || scrollBox.scrollHeight <= scrollBox.clientHeight + 2)
-      return;
+      return undefined;
     const boxRect = scrollBox.getBoundingClientRect();
     const linkRect = targetLink.getBoundingClientRect();
     const margin = 48;
@@ -334,22 +339,49 @@ export function initArticleToc(onFirstMeasure?: () => () => void): void {
       linkRect.top < boxRect.top + margin ||
       linkRect.bottom > boxRect.bottom - margin
     ) {
-      const targetTop =
+      return Math.max(
+        0,
         scrollBox.scrollTop +
-        (linkRect.top - boxRect.top) -
-        (boxRect.height - linkRect.height) * 0.42;
-      scrollBox.scrollTo({
-        top: Math.max(0, targetTop),
-        behavior: matchMedia('(prefers-reduced-motion: reduce)').matches
-          ? 'instant'
-          : 'smooth',
-      });
+          (linkRect.top - boxRect.top) -
+          (boxRect.height - linkRect.height) * 0.42,
+      );
     }
+    return undefined;
   }
 
-  function updateFabVisibility(): void {
-    if (!fab) return;
-    const show = headerPassed && !footerVisible;
+  function scrollActiveIntoView(targetTop: number | undefined): void {
+    if (targetTop === undefined || !scrollBox) return;
+    scrollBox.scrollTo({
+      top: targetTop,
+      behavior: matchMedia('(prefers-reduced-motion: reduce)').matches
+        ? 'instant'
+        : 'smooth',
+    });
+  }
+
+  function scheduleAutofoldSettle(scrollIntoView: boolean): void {
+    window.clearTimeout(autofoldTimer);
+    cancelAnimationFrame(keepInViewFrame);
+    keepInViewFrame = 0;
+    autofoldTimer = window.setTimeout(() => {
+      autofoldTimer = 0;
+      if (!sidebarVisible) return;
+      readSidebarMetrics();
+      const [hasTop, hasBottom] = readScrollFades();
+      const currentLink =
+        scrollIntoView && activeId ? sidebarLinkById.get(activeId) : undefined;
+      const targetTop = currentLink
+        ? computeKeepInViewTop(currentLink)
+        : undefined;
+      positionIndicator(activeId, 0.5);
+      applyScrollFades(hasTop, hasBottom);
+      scrollActiveIntoView(targetTop);
+    }, 230);
+  }
+
+  function updateFabVisibility(show: boolean): void {
+    if (!fab || show === lastFabShown) return;
+    lastFabShown = show;
     fab.classList.toggle('is-visible', show);
     fab.setAttribute('aria-hidden', String(!show));
     fab.tabIndex = show ? 0 : -1;
@@ -429,29 +461,24 @@ export function initArticleToc(onFirstMeasure?: () => () => void): void {
     if (fabVisible) syncFabHeading();
 
     if (activeSidebarLink && sidebarVisible) {
-      if (sectionChanged && sidebar?.dataset.tocAutofold === 'true') {
+      if (
+        sectionChanged &&
+        sidebar?.dataset.tocAutofold === 'true' &&
+        sidebar.dataset.tocExpanded !== 'true'
+      ) {
         // Re-measure indicator once the CSS accordion transition finishes.
-        window.setTimeout(() => {
-          readSidebarMetrics();
-          const hasTop = scrollBox ? scrollBox.scrollTop > 4 : false;
-          const hasBottom = scrollBox
-            ? scrollBox.scrollTop + scrollBox.clientHeight <
-              scrollBox.scrollHeight - 4
-            : false;
-          keepActiveInView(activeSidebarLink);
-          positionIndicator(activeId, 0.5);
-          if (scrollBox) {
-            scrollBox.classList.toggle('has-top-fade', hasTop);
-            scrollBox.classList.toggle('has-bottom-fade', hasBottom);
-          }
-        }, 230);
-      } else {
+        scheduleAutofoldSettle(true);
+      } else if (!autofoldTimer) {
         // Defer scrollBox measurement to the next frame so it never forces
         // a synchronous reflow right after aria-current / dataset writes.
         cancelAnimationFrame(keepInViewFrame);
         keepInViewFrame = requestAnimationFrame(() => {
           keepInViewFrame = 0;
-          keepActiveInView(activeSidebarLink);
+          const currentLink = activeId
+            ? sidebarLinkById.get(activeId)
+            : undefined;
+          if (currentLink)
+            scrollActiveIntoView(computeKeepInViewTop(currentLink));
         });
       }
     }
@@ -510,9 +537,9 @@ export function initArticleToc(onFirstMeasure?: () => () => void): void {
             fabRing.style.strokeDashoffset = dash;
           }
         }
-        headerPassed = y > mobileTocBottom - scrollInset;
-        footerVisible = y + innerHeight > footerTop;
-        updateFabVisibility();
+        updateFabVisibility(
+          y > mobileTocBottom - scrollInset && y + innerHeight <= footerTop,
+        );
       }
 
       if (sidebarVisible) {
@@ -602,7 +629,11 @@ export function initArticleToc(onFirstMeasure?: () => () => void): void {
   // nothing on the screen is new.
   function moveTo(heading: HTMLElement): void {
     held = { heading, rest: 0, y: scrollY };
-    proseBlocks ??= [...article!.querySelectorAll('.prose > *')];
+    proseBlocks ??= [
+      ...article!.querySelectorAll(
+        '.prose > :nth-child(n + 12):not(h2, h3, h4, h5, h6)',
+      ),
+    ];
     let empty: Element[];
     do {
       place(0);
@@ -790,19 +821,7 @@ export function initArticleToc(onFirstMeasure?: () => () => void): void {
     sidebar.dataset.tocExpanded = expanded ? 'false' : 'true';
     toggleAll.setAttribute('aria-pressed', String(!expanded));
     toggleAll.textContent = expanded ? '展开全部' : '仅看当前';
-    window.setTimeout(() => {
-      readSidebarMetrics();
-      const hasTop = scrollBox ? scrollBox.scrollTop > 4 : false;
-      const hasBottom = scrollBox
-        ? scrollBox.scrollTop + scrollBox.clientHeight <
-          scrollBox.scrollHeight - 4
-        : false;
-      positionIndicator(activeId, 0.5);
-      if (scrollBox) {
-        scrollBox.classList.toggle('has-top-fade', hasTop);
-        scrollBox.classList.toggle('has-bottom-fade', hasBottom);
-      }
-    }, 230);
+    scheduleAutofoldSettle(false);
   });
 
   // Mobile floating bookmark pill + bottom sheet drawer.
@@ -826,26 +845,6 @@ export function initArticleToc(onFirstMeasure?: () => () => void): void {
     sheet.classList.remove('is-closing');
     document.documentElement.classList.remove('dialog-open');
   });
-
-  if (mobileToc && fab) {
-    new IntersectionObserver(
-      ([entry]) => {
-        headerPassed =
-          !entry.isIntersecting && entry.boundingClientRect.top < 0;
-        updateFabVisibility();
-      },
-      { threshold: 0 },
-    ).observe(mobileToc);
-  }
-  if (footer && fab) {
-    new IntersectionObserver(
-      ([entry]) => {
-        footerVisible = entry.isIntersecting;
-        updateFabVisibility();
-      },
-      { threshold: 0 },
-    ).observe(footer);
-  }
 
   scrollBox?.addEventListener('scroll', updateScrollFades, { passive: true });
   // Defer first layout read to the animation frame so script evaluation never blocks DCL.

@@ -257,3 +257,15 @@ test('内置英文字体分层生效：正文与图示用 Source Sans 3，标题
     )
     .toBe(true);
 });
+
+test('无公式文章不加载 KaTeX 样式，有公式文章正常加载', async ({ page }) => {
+  await page.goto('/posts/reader/');
+  await expect(
+    page.locator('link[rel="stylesheet"][href*="katex"]'),
+  ).toHaveCount(1);
+
+  await page.goto('/posts/stickers/');
+  await expect(
+    page.locator('link[rel="stylesheet"][href*="katex"]'),
+  ).toHaveCount(0);
+});
